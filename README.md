@@ -1,0 +1,187 @@
+# auren-admin
+
+The AUREN **admin panel**. It controls every look, garment, hotspot, price, currency and
+store setting that the lookbook storefront shows. Admins sign in with Supabase Auth.
+Every change goes through the AUREN API with the admin's access token, and the storefront
+shows it on its next catalog revalidation (≤ 30 s).
+
+Part of the [AUREN platform](https://github.com/ChamathDilshanC/auren), mounted at
+`apps/admin`. The parent repository holds the requirements (`docs/PRD.md` FR-030–FR-037),
+the architecture (`docs/ARCHITECTURE.md`), the design system (`docs/DESIGN_SYSTEM.md`) and
+the API contract (`docs/API_SPEC.md`).
+
+## Capabilities
+
+| Capability | PRD | Status |
+|---|---|---|
+| Email/password sign-in; signed-out users go to `/login?next=…`; non-admins see "Not authorised" | FR-030 | Implemented · Verified (browser, Vitest) |
+| Dashboard: looks, published looks, products, average price; quick links; looks in storefront order | FR-031 | Implemented · Verified (browser) |
+| Looks list: thumbnail, collab, season, product count, publish toggle, move up/down, create dialog, delete confirmation | FR-032 | Implemented · Verified (browser) |
+| Look editor: details form, image by upload or URL (natural size measured), subject box drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
+| Products: hotspot placed by clicking or dragging on the image, tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
+| Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
+| Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
+| Toasts for every save; suiss/ui confirmation dialogs for deletes; inline validation that mirrors the API rules | FR-037 | Implemented · Verified (browser, Vitest) |
+
+## Stack
+
+Next.js 16 (App Router, Cache Components, `proxy.ts`, Turbopack) · React 19 · TypeScript
+(`strict`) · Tailwind CSS v4 · [suiss/ui](https://suiss.app/ui) components on Base UI,
+vendored in `src/components/ui/` · `@supabase/ssr` and `@supabase/supabase-js` (pinned) ·
+`lucide-react` icons · Vitest + jsdom.
+
+## Prerequisites
+
+- Node.js ≥ 22 (`@supabase/supabase-js` requires it; developed on 24) and pnpm 10
+  (`corepack enable`).
+- A Supabase project, or the local stack from the parent repository (`supabase start` at
+  the parent root; API on port 55421).
+- The AUREN API (`services/api`) on port 8000, running on the Supabase backend.
+- An admin account: a Supabase Auth user with `app_metadata.role = "admin"`. Create or
+  promote one with the parent's `scripts/create-admin-user.mjs` (usage in its header).
+  Sign-up is disabled, so there is no self-service registration.
+
+## Setup and run
+
+```bash
+pnpm install --frozen-lockfile
+cp .env.example .env.local   # then fill in the values (see below)
+pnpm dev                     # http://localhost:3001
+```
+
+Sign in at `/login` with the admin account. The storefront (`apps/storefront`, port 3000)
+picks up published changes within about 30 seconds.
+
+## Environment
+
+Every variable is public (`NEXT_PUBLIC_*`) and ends up in the browser bundle. **Never put
+the service-role or secret key here.** Only the API holds it.
+
+| Variable | Purpose | Example |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (Auth) | `http://127.0.0.1:55421` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable (or legacy anon) key | from `supabase status` |
+| `NEXT_PUBLIC_API_URL` | AUREN API base URL; its `CORS_ORIGINS` must include this app's origin | `http://localhost:8000` |
+| `NEXT_PUBLIC_STOREFRONT_URL` | Target of the "View storefront" links | `http://localhost:3000` |
+
+`pnpm build` succeeds without these variables. The pages read them only at runtime in the
+browser and the proxy.
+
+## Scripts and quality gates
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Development server on port 3001 |
+| `pnpm build` / `pnpm start` | Production build and server (port 3001) |
+| `pnpm lint` | ESLint (`eslint-config-next`) |
+| `pnpm typecheck` | `next typegen` route types, then `tsc --noEmit` |
+| `pnpm test` | Vitest unit tests (`src/**/*.test.ts`) |
+
+CI (`.github/workflows/ci.yml`) runs lint, type check, tests and build on every pull
+request and on `main`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B["Admin browser"] -->|"signInWithPassword"| SA["Supabase Auth"]
+  B -->|"Bearer access token"| API["AUREN API /v1/admin/*"]
+  P["proxy.ts (getClaims)"] -->|"refresh session cookies"| SA
+  API -->|"service role"| DB[("Supabase Postgres + Storage")]
+  SF["Storefront"] -->|"GET /v1/catalog"| API
+```
+
+- **Auth.** `src/proxy.ts` refreshes the session cookie on every request and makes the
+  *optimistic* routing decision from the verified claims (`getClaims`): signed-out users
+  go to `/login`, non-admins to `/not-authorised`. The admin role is read only from
+  `app_metadata.role`, never from user-editable metadata. The API enforces the real check
+  on every call by verifying the JWT and its role.
+- **Data.** Pages are client components that call the API through
+  `createAdminApi` (`src/lib/api/client.ts`). The client attaches the access token,
+  applies a 20 s timeout, parses the API error envelope into `ApiError`, and redirects on
+  401 (to `/login`) and 403 (to `/not-authorised`). Nothing is cached in the admin, so
+  every screen shows the current database state.
+- **Validation.** `src/lib/validation.ts` mirrors the API's rules (lengths, patterns,
+  ranges, money with two decimals, box ordering) for immediate inline errors. A field's
+  error clears as soon as it is edited. The API re-validates everything; client checks
+  are not a security control.
+- **Crops.** `src/lib/crop.ts` is a copy of the storefront's crop math, so the editor
+  previews exactly the thumbnails the storefront will cut. Keep the two in step.
+
+### Layout
+
+| Path | Responsibility |
+|---|---|
+| `src/app/login`, `src/app/not-authorised` | Public auth screens |
+| `src/app/(admin)/` | Signed-in routes inside the app shell: `/`, `/looks`, `/looks/[id]`, `/currencies`, `/settings` |
+| `src/proxy.ts`, `src/lib/supabase/` | Session refresh and route protection; browser Supabase client |
+| `src/lib/auth/routes.ts` | Pure redirect rules (`redirectFor`, `safeNextPath`, `accessFromClaims`) |
+| `src/lib/api/` | API types, client, error handling, `useAdminApi` hook |
+| `src/lib/*.ts` | Pure helpers: validation, geometry, ordering, formatting, stats, image checks |
+| `src/components/admin/` | Admin screens and widgets (look canvas, product dialog, crop preview, tables) |
+| `src/components/ui/` | Vendored suiss/ui components (treated as third-party; no file headers) |
+
+## Using the look editor
+
+- **Hotspots mode.** Select a product in the list, then click the image to move its
+  hotspot, or drag any dot. A hotspot is saved immediately ("Hotspot saved").
+- **Subject box mode.** Drag across the model, from the top of the head to the soles and
+  shoulder to shoulder. Fine-tune the fractions in the Details tab, then **Save look**.
+  An unsaved-changes bar appears under the image, and the browser asks before a reload or
+  tab close would discard unsaved details. In-app links do not ask, so save or reset first.
+- **Products.** Add or edit a product in the dialog. The quick-view and bag previews update
+  live as you change the crop zoom or hotspot. The ↑ ↓ buttons set the tag order.
+- New looks are created **hidden**. Publish them from the looks list or the Details tab
+  once they have products.
+
+## Accessibility and responsive behaviour
+
+- Every control is reachable by keyboard and has a visible focus ring. Icon-only buttons
+  carry labels that name the item ("Move Asker × KODA up", "Delete Asker × KODA").
+- Dialogs trap focus and return it to their trigger when they close. Deletes use an alert
+  dialog that names the item.
+- Invalid fields are marked `aria-invalid`, and their messages are announced (`role="alert"`).
+- Muted text uses `#6f6f6f` (instead of the storefront's `#8b8b8b`) for AA contrast on
+  the light admin surfaces.
+- The sidebar becomes a top bar below 768 px. Below 640 px the nav drops its icons, and the
+  looks table drops the order number and edit button (the look name opens the editor) so
+  rows fit. The currencies grid scrolls sideways inside its card on phones.
+- Reduced motion collapses dialog and toast animations.
+
+## Browser verification
+
+Verified on 2026-12-25 in Chrome against the local Supabase stack and the API on its
+Supabase backend. Every test change was reverted afterwards.
+
+- Wrong password: inline "Invalid login credentials". Correct sign-in: redirect to `?next`.
+  Sign out: back to `/login`.
+- A non-admin account: redirected to `/not-authorised` (also when opening `/looks`
+  directly). The API answered 403 to its token.
+- Hotspot click and drag saved and persisted in `GET /v1/catalog`. The product dialog
+  blocked an out-of-range hotspot, then saved the restored values.
+- Subject box drawn and reset. A duplicate slug showed the API's 409 inline on the slug
+  field.
+- Publish toggle: the hidden look left the public catalog, and the storefront dropped it
+  after its 30 s revalidation. Reorder persisted.
+- Created a look (fields validated, slug derived), added and deleted a product, deleted
+  the look. Image upload stored a PNG in Storage and measured it (400 × 500).
+- Currencies (invalid rate blocked, live example, save) and settings (required name,
+  save) round-tripped through the API.
+- Layout at 390, 900, 1100 and ~2300 px wide (narrow widths in a same-origin iframe): no
+  page-level horizontal overflow.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Every page redirects to `/login` | `NEXT_PUBLIC_SUPABASE_URL` / `…PUBLISHABLE_KEY` missing or wrong; restart `pnpm dev` after editing `.env.local` |
+| Signed in but sent to "Not authorised" | The user lacks `app_metadata.role = "admin"`; run `scripts/create-admin-user.mjs`, then sign in again (the role is read from a fresh token) |
+| "Could not reach the API" toasts | The API is down, `NEXT_PUBLIC_API_URL` is wrong, or the API's `CORS_ORIGINS` lacks `http://localhost:3001` |
+| An upload is rejected | Only PNG, WebP and JPEG up to 10 MB are accepted; the admin checks first, and the API answers 415 or 413 |
+| Storefront still shows old data | It revalidates the catalog every 30 s; reload after that |
+
+## Contributing
+
+Follow the parent policy ([`AGENTS.md`](AGENTS.md) here and in the parent repository):
+a branch per task, all four gates green, docs in the same PR, a merge commit with the
+branch preserved, then a submodule pointer bump in the parent.
