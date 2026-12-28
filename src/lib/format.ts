@@ -1,10 +1,10 @@
 /**
  * @file format.ts
- * @description Display formatting shared by the admin pages: prices, collaboration names,
- * fractions and slugs.
+ * @description Display formatting shared by the admin pages: prices, exchange rates and their
+ * dates, collaboration names, fractions and slugs.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin
  */
 
@@ -19,11 +19,14 @@ export function formatUsd(value: number): string {
   return usd.format(value);
 }
 
+/** A symbol that ends in a letter ("Rs", "kr") is set apart from the digits, as on the storefront. */
+const LETTER_END = /\p{L}$/u;
+
 /**
  * Formats an amount converted into a display currency, as the storefront shows it.
  * @param usdValue - Amount in US dollars.
  * @param currency - Symbol, rate and decimals of the display currency.
- * @returns For example "¥187,240".
+ * @returns For example "¥187,240" or "Rs\u00a0412,920.00".
  */
 export function formatConverted(
   usdValue: number,
@@ -34,7 +37,28 @@ export function formatConverted(
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return `${currency.symbol}${amount}`;
+  const gap = LETTER_END.test(currency.symbol) ? "\u00a0" : "";
+  return `${currency.symbol}${gap}${amount}`;
+}
+
+/**
+ * Formats an exchange rate with up to four decimals.
+ * @param rate - Units of a currency per USD.
+ * @returns For example "332.954" or "0.9214".
+ */
+export function formatRate(rate: number): string {
+  return rate.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
+/**
+ * Formats the date of a rate snapshot.
+ * @param isoDate - A calendar date, YYYY-MM-DD.
+ * @returns For example "27 Dec 2026"; the input unchanged when it is not a valid date.
+ */
+export function formatRateDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate) || Number.isNaN(date.getTime())) return isoDate;
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /**

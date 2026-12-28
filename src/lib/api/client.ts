@@ -3,9 +3,11 @@
  * @description Typed client for the AUREN admin API. Every request carries the signed-in
  * user's Supabase access token as a Bearer token, has a bounded timeout, and turns the API's
  * error envelope (`{"error": {"code", "message", "details"}}`) into an {@link ApiError}.
+ * It also reads the rates of the public catalog, so the currencies screen can show what the
+ * storefront uses.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/api
  */
 
@@ -19,6 +21,7 @@ import type {
   Product,
   ProductInput,
   ProductPatch,
+  PublishedRates,
   StoreSettings,
   StoreSettingsPatch,
   UploadResult,
@@ -67,6 +70,8 @@ export interface AdminApi {
   deleteProduct(id: string): Promise<void>;
   listCurrencies(): Promise<Currency[]>;
   updateCurrency(code: string, patch: CurrencyPatch): Promise<Currency>;
+  /** Rates the storefront uses now (live or stored), from the public `GET /v1/catalog`. */
+  publishedRates(): Promise<PublishedRates>;
   getSettings(): Promise<StoreSettings>;
   updateSettings(patch: StoreSettingsPatch): Promise<StoreSettings>;
   uploadImage(file: File): Promise<UploadResult>;
@@ -162,6 +167,15 @@ export function createAdminApi(options: AdminApiOptions): AdminApi {
     listCurrencies: () => request("/v1/admin/currencies"),
     updateCurrency: (code, patch) =>
       request(`/v1/admin/currencies/${id(code)}`, { method: "PUT", json: patch }),
+    publishedRates: async () => {
+      const catalog = await request<{ currencies: Currency[]; exchange_rates?: PublishedRates["exchange_rates"] }>(
+        "/v1/catalog",
+      );
+      return {
+        exchange_rates: catalog.exchange_rates ?? { source: "stored", as_of: null },
+        rates: Object.fromEntries(catalog.currencies.map((currency) => [currency.code, currency.rate])),
+      };
+    },
     getSettings: () => request("/v1/admin/settings"),
     updateSettings: (patch) => request("/v1/admin/settings", { method: "PATCH", json: patch }),
     uploadImage: (file) => {

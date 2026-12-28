@@ -4,7 +4,7 @@
  * models one-to-one (snake_case JSON); see the parent repository's docs/API_SPEC.md.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/api
  */
 
@@ -82,9 +82,27 @@ export interface StoreSettings {
   free_shipping_threshold_usd: number;
   shipping_fee_usd: number;
   shipping_note: string;
+  /** Code of the currency a first-time storefront visitor sees; must be an active currency. */
+  default_currency: string;
+  /** Whether the public catalog uses the API's daily market rates instead of the stored ones. */
+  live_exchange_rates: boolean;
 }
 
 export type StoreSettingsPatch = Partial<StoreSettings>;
+
+/** Where the rates in the public catalog came from (`exchange_rates` of `GET /v1/catalog`). */
+export interface ExchangeRates {
+  source: "live" | "stored";
+  /** Date of the live rates (YYYY-MM-DD); null when the stored rates are used. */
+  as_of: string | null;
+}
+
+/** The rates the storefront uses right now, read from the public catalog. */
+export interface PublishedRates {
+  exchange_rates: ExchangeRates;
+  /** Rate per USD of every active currency, by code. */
+  rates: Record<string, number>;
+}
 
 /** Result of `POST /v1/admin/uploads`. */
 export interface UploadResult {
