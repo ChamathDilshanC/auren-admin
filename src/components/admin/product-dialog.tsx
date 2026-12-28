@@ -3,18 +3,20 @@
 /**
  * @file product-dialog.tsx
  * @description Create/edit dialog for a product on a look (suiss/ui Dialog): code, title, USD
- * price, colour name and swatches, tag side, sizes, copy blocks, publication, hotspot position
- * and crop zoom with a live crop preview. Validates before submitting and shows the API's
- * message if the save is rejected.
+ * price, colour name and swatches, tag side, sizes, copy blocks, publication, and the hotspot
+ * (placed on the whole look, with the quick-view region outlined) with crop zoom and a live
+ * crop preview. Wide screens show it in three columns so it needs little or no scrolling.
+ * Validates before submitting and shows the API's message if the save is rejected.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/editor
  */
 
 import { type FormEvent, useState } from "react";
 
 import { CropPreview } from "@/components/admin/crop-preview";
+import { HotspotPicker } from "@/components/admin/hotspot-picker";
 import { SwatchEditor } from "@/components/admin/swatch-editor";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Slider } from "@/components/ui/slider";
@@ -102,7 +104,7 @@ function TextAreaField({
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Textarea id={id} rows={3} value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error) || undefined} />
+      <Textarea id={id} rows={4} value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error) || undefined} />
       <FieldError>{error}</FieldError>
     </Field>
   );
@@ -168,15 +170,22 @@ export function ProductDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
+      {/* Three columns from 1280 px (details · copy · hotspot), two from 768 px, one on phones. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(76rem,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Prices are in USD; the storefront converts them. The crop preview shows the thumbnails cut from the look image.
+            Prices are in USD; the storefront converts them. Click the look to place the hotspot: the quick-view and bag
+            thumbnails are close-ups cut from the look around it.
           </DialogDescription>
         </DialogHeader>
-        <form id="product-form" onSubmit={onSubmit} noValidate className="grid gap-8 md:grid-cols-[minmax(0,1fr)_272px]">
-          <FieldGroup>
+        <form
+          id="product-form"
+          onSubmit={onSubmit}
+          noValidate
+          className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22rem]"
+        >
+          <FieldGroup className="gap-5">
             <div className="grid gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
               <TextField id="product-code" label="Code" placeholder="AK 07" value={current.code} error={errors.code} onChange={(value) => set("code", value)} />
               <TextField id="product-title" label="Title" placeholder="Tech Trench" value={current.title} error={errors.title} onChange={(value) => set("title", value)} />
@@ -194,35 +203,62 @@ export function ProductDialog({
                   <NativeSelectOption value="left">Left of the dot</NativeSelectOption>
                   <NativeSelectOption value="right">Right of the dot</NativeSelectOption>
                 </NativeSelect>
-                <FieldDescription>The storefront flips it if it would leave the screen.</FieldDescription>
+                <FieldDescription>Flips if it would leave the screen.</FieldDescription>
               </Field>
             </div>
-            <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
+              <TextField
+                id="product-sizes"
+                label="Sizes"
+                placeholder="S, M, L, XL"
+                value={current.sizes}
+                error={errors.sizes}
+                onChange={(value) => set("sizes", value)}
+                description="Comma-separated, in order."
+              />
+            </div>
             <Field>
               <FieldLabel id="product-swatches-label">Swatches</FieldLabel>
               <SwatchEditor value={current.swatches} onChange={(value) => set("swatches", value)} labelledBy="product-swatches-label" />
               <FieldError>{errors.swatches}</FieldError>
             </Field>
-            <TextField
-              id="product-sizes"
-              label="Sizes"
-              placeholder="S, M, L, XL"
-              value={current.sizes}
-              error={errors.sizes}
-              onChange={(value) => set("sizes", value)}
-              description="Comma-separated, in display order."
-            />
-            <TextAreaField id="product-description" label="Description" value={current.description} error={errors.description} onChange={(value) => set("description", value)} />
-            <TextAreaField id="product-composition" label="Composition" value={current.composition} error={errors.composition} onChange={(value) => set("composition", value)} />
-            <TextAreaField id="product-fit-care" label="Fit & care" value={current.fit_care} error={errors.fit_care} onChange={(value) => set("fit_care", value)} />
             <Field orientation="horizontal">
               <Switch id="product-published" checked={current.is_published} onCheckedChange={(checked) => set("is_published", checked)} />
               <FieldLabel htmlFor="product-published">Published (shown on the storefront)</FieldLabel>
             </Field>
           </FieldGroup>
 
-          <div className="flex flex-col gap-5">
-            <CropPreview src={imageUrl} x={previewX} y={previewY} zoom={current.crop_zoom} />
+          <FieldGroup className="gap-5 md:col-start-1 xl:col-start-2 xl:row-start-1">
+            <TextAreaField id="product-description" label="Description" value={current.description} error={errors.description} onChange={(value) => set("description", value)} />
+            <TextAreaField id="product-composition" label="Composition" value={current.composition} error={errors.composition} onChange={(value) => set("composition", value)} />
+            <TextAreaField id="product-fit-care" label="Fit & care" value={current.fit_care} error={errors.fit_care} onChange={(value) => set("fit_care", value)} />
+          </FieldGroup>
+
+          <div className="flex flex-col gap-5 md:col-start-2 md:row-span-2 md:row-start-1 xl:col-start-3 xl:row-span-1">
+            {/* min-w-0: a fieldset does not shrink below its content by default. */}
+            <FieldSet className="min-w-0 gap-3">
+              <FieldLegend variant="label">Hotspot</FieldLegend>
+              {/* items-start: the picker keeps its own aspect-ratio height beside the taller thumbnails. */}
+              <div className="flex items-start gap-4">
+                <HotspotPicker
+                  src={imageUrl}
+                  x={previewX}
+                  y={previewY}
+                  zoom={current.crop_zoom}
+                  onChange={(point) => {
+                    set("hotspot_x", point.x.toFixed(4));
+                    set("hotspot_y", point.y.toFixed(4));
+                  }}
+                  // At most 300 px tall, less on short screens so the dialog still fits them.
+                  className="max-h-[clamp(255px,calc(100dvh-440px),300px)] min-w-0 flex-1"
+                />
+                <div className="w-24 shrink-0">
+                  <CropPreview src={imageUrl} x={previewX} y={previewY} zoom={current.crop_zoom} stacked />
+                </div>
+              </div>
+              <FieldDescription>Blue frame: the part of the look the quick view shows.</FieldDescription>
+            </FieldSet>
             <Field>
               <FieldLabel id="product-zoom-label">Crop zoom · {current.crop_zoom.toFixed(1)}×</FieldLabel>
               <Slider
@@ -236,12 +272,9 @@ export function ProductDialog({
               <FieldError>{errors.crop_zoom}</FieldError>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <TextField id="product-hotspot-x" label="Hotspot x" inputMode="decimal" value={current.hotspot_x} error={errors.hotspot_x} onChange={(value) => set("hotspot_x", value)} />
-              <TextField id="product-hotspot-y" label="Hotspot y" inputMode="decimal" value={current.hotspot_y} error={errors.hotspot_y} onChange={(value) => set("hotspot_y", value)} />
+              <TextField id="product-hotspot-x" label="Hotspot x (0–1)" inputMode="decimal" value={current.hotspot_x} error={errors.hotspot_x} onChange={(value) => set("hotspot_x", value)} />
+              <TextField id="product-hotspot-y" label="Hotspot y (0–1)" inputMode="decimal" value={current.hotspot_y} error={errors.hotspot_y} onChange={(value) => set("hotspot_y", value)} />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Fractions of the image (0–1). You can also place the hotspot by clicking the image in the editor.
-            </p>
           </div>
         </form>
         <DialogFooter>
