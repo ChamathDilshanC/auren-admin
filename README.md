@@ -17,8 +17,8 @@ the API contract (`docs/API_SPEC.md`).
 | Email/password sign-in; signed-out users go to `/login?next=…`; non-admins see "Not authorised" | FR-030 | Implemented · Verified (browser, Vitest) |
 | Dashboard: looks, published looks, products, average price; quick links; looks in storefront order | FR-031 | Implemented · Verified (browser) |
 | Looks list: thumbnail, collab, season, product count, publish toggle, move up/down, create dialog, delete confirmation | FR-032 | Implemented · Verified (browser) |
-| Look editor: details form, image by upload or URL (natural size measured), subject box drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
-| Products: hotspot placed by clicking or dragging on the image, tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
+| Look editor: details form, image by upload or URL (natural size measured, subject box detected from the image), subject box redetected on request or drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
+| Products: hotspot placed by clicking or dragging on the image (or on the whole look inside the product dialog, with the quick-view region outlined), tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
 | Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
 | Currencies: "Default" badge, the default kept active, and the daily live rate (with its date) under each stored rate while live rates are on | FR-035 | Implemented · Verified (Vitest); browser check pending |
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
@@ -141,6 +141,11 @@ flowchart LR
   are not a security control.
 - **Crops.** `src/lib/crop.ts` is a copy of the storefront's crop math, so the editor
   previews exactly the thumbnails the storefront will cut. Keep the two in step.
+  `cropRegion` turns the same numbers into the frame outlined on the whole look.
+- **Subject detection.** `src/lib/subject.ts` (pure, tested) finds the model's bounds in an
+  image's pixels. `detectImageSubject` in `src/lib/image.ts` decodes an uploaded file
+  directly, or loads a URL with CORS, draws it at most 640 px on its long side, and passes
+  the pixels on. Nothing is uploaded or stored besides the four box fractions.
 
 ### Layout
 
@@ -151,21 +156,32 @@ flowchart LR
 | `src/proxy.ts`, `src/lib/supabase/` | Session refresh and route protection; browser Supabase client |
 | `src/lib/auth/routes.ts` | Pure redirect rules (`redirectFor`, `safeNextPath`, `accessFromClaims`) |
 | `src/lib/api/` | API types, client, error handling, `useAdminApi` hook |
-| `src/lib/*.ts` | Pure helpers: validation, geometry, ordering, formatting, stats, image checks |
+| `src/lib/*.ts` | Pure helpers: validation, geometry, subject detection, ordering, formatting, stats, crop math; image checks and decoding |
 | `src/lib/security-headers.ts` | Response headers and CSP used by `next.config.ts` |
-| `src/components/admin/` | Admin screens and widgets (look canvas, product dialog, crop preview, tables) |
+| `src/components/admin/` | Admin screens and widgets (look canvas, product dialog, hotspot picker, crop preview, tables) |
 | `src/components/ui/` | Vendored suiss/ui components (treated as third-party; no file headers) |
 
 ## Using the look editor
 
 - **Hotspots mode.** Select a product in the list, then click the image to move its
   hotspot, or drag any dot. A hotspot is saved immediately ("Hotspot saved").
-- **Subject box mode.** Drag across the model, from the top of the head to the soles and
-  shoulder to shoulder. Fine-tune the fractions in the Details tab, then **Save look**.
+- **Subject box.** The storefront sizes the model by this box and stands its feet on its
+  bottom edge, so it must hug the model from the top of the head to the soles. Choosing a
+  new image (upload or URL) sets it from the image: a transparent cut-out is read from its
+  alpha channel, an opaque photo from its difference to the plain background along the
+  edges. **Detect from image** in the Details tab does the same for a look whose image is
+  already saved. If the subject cannot be found (a busy background, or a URL whose host does
+  not allow CORS reads), draw it in **Subject box** mode: drag across the model, from the
+  top of the head to the soles and shoulder to shoulder. Fine-tune the fractions in the
+  Details tab, then **Save look**.
   An unsaved-changes bar appears under the image, and the browser asks before a reload or
   tab close would discard unsaved details. In-app links do not ask, so save or reset first.
-- **Products.** Add or edit a product in the dialog. The quick-view and bag previews update
-  live as you change the crop zoom or hotspot. The ↑ ↓ buttons set the tag order.
+- **Products.** Add or edit a product in the dialog. It shows the whole look: click or drag
+  on it (or use the arrow keys) to place the hotspot. A dashed blue frame marks the part of
+  the look the quick view shows. The quick-view and bag thumbnails are close-ups cut from the
+  look around the hotspot, and update live as you change the crop zoom or hotspot. From
+  1280 px the dialog has three columns (details · copy · hotspot), so it needs no scrolling
+  on screens 720 px tall or more. The ↑ ↓ buttons set the tag order.
 - New looks are created **hidden**. Publish them from the looks list or the Details tab
   once they have products.
 
@@ -198,6 +214,18 @@ Supabase backend. Every test change was reverted afterwards.
   field.
 - Publish toggle: the hidden look left the public catalog, and the storefront dropped it
   after its 30 s revalidation. Reorder persisted.
+
+Verified on 2026-12-28 in Chrome against the local Supabase stack, with a 1060 × 1484
+transparent cut-out whose model runs from the top edge to the bottom edge:
+
+- Uploading it in **New look** set the subject box to 0.3107 / 0.0031 → 0.7440 / 0.9938,
+  which matches the image's opaque pixels. **Detect from image** restored the same box after
+  it was reset to the old default (0.2 / 0.04 → 0.8 / 0.96), reading the stored image over
+  CORS. Production Supabase Storage sends `Access-Control-Allow-Origin: *`.
+- Product dialog, measured in same-origin iframes: no vertical scrolling at 1920 × 937,
+  1536 × 730, 1440 × 789 and 1280 × 720; 56 px at 1366 × 657; no horizontal overflow at any
+  size down to 390 px. A click on the look and Shift + → moved the hotspot, and the product
+  saved with it.
 - Created a look (fields validated, slug derived), added and deleted a product, deleted
   the look. Image upload stored a PNG in Storage and measured it (400 × 500).
 - Currencies (invalid rate blocked, live example, save) and settings (required name,

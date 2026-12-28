@@ -3,19 +3,26 @@
 /**
  * @file look-details-form.tsx
  * @description Controlled form for a look's details: collaboration names, season, slug, image
- * (URL or upload, natural size), size range, subject box (numeric fine-tuning of what is drawn
- * on the canvas) and publication. State lives in the editor so the canvas can preview it.
+ * (URL or upload, natural size), size range, subject box (set from a new image, detected again
+ * on request, or fine-tuned after drawing it on the canvas) and publication. State lives in
+ * the editor so the canvas can preview it.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/editor
  */
 
+import { ScanSearch } from "lucide-react";
+import { useState } from "react";
+
 import { ImageField, type ImageSize } from "@/components/admin/image-field";
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { FieldErrors, LookForm } from "@/lib/validation";
+import { detectImageSubject } from "@/lib/image";
+import { notifyError, notifySuccess } from "@/lib/notify";
+import { boxToForm, type FieldErrors, type LookForm } from "@/lib/validation";
 
 type Errors = FieldErrors<keyof LookForm>;
 
@@ -64,10 +71,27 @@ export function LookDetailsForm({
   errors: Errors;
   onChange: (patch: Partial<LookForm>) => void;
 }) {
+  const [detecting, setDetecting] = useState(false);
   const size: ImageSize | null =
     Number(form.image_width) > 0 && Number(form.image_height) > 0
       ? { width: Number(form.image_width), height: Number(form.image_height) }
       : null;
+  const imageUrl = form.image_url.trim();
+
+  async function detectBox() {
+    setDetecting(true);
+    try {
+      const subject = await detectImageSubject(imageUrl);
+      if (subject) {
+        onChange(boxToForm(subject.box));
+        notifySuccess("Subject box detected", "Check it on the image, then save the look.");
+      } else {
+        notifyError("Could not find the subject", new Error("Draw the subject box on the image instead."));
+      }
+    } finally {
+      setDetecting(false);
+    }
+  }
 
   return (
     <FieldGroup>
@@ -82,8 +106,12 @@ export function LookDetailsForm({
         value={form.image_url}
         size={size}
         error={errors.image_url}
-        onChange={(url, measured) =>
-          onChange(measured ? { image_url: url, image_width: String(measured.width), image_height: String(measured.height) } : { image_url: url })
+        onChange={(url, measured, subject) =>
+          onChange({
+            image_url: url,
+            ...(measured && { image_width: String(measured.width), image_height: String(measured.height) }),
+            ...(subject && boxToForm(subject)),
+          })
         }
       />
       <div className="grid gap-4 sm:grid-cols-3">
@@ -93,10 +121,26 @@ export function LookDetailsForm({
       </div>
 
       <FieldSet>
-        <FieldLegend variant="label">Subject box</FieldLegend>
-        <FieldDescription>
-          Fractions of the image from the top-left corner. Draw it on the image in “Subject box” mode, then fine-tune here.
-        </FieldDescription>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-1.5">
+            <FieldLegend variant="label">Subject box</FieldLegend>
+            <FieldDescription>
+              Where the model is, in fractions of the image: the storefront sizes the model by it and stands its feet on the
+              bottom edge. Set from each new image; redraw it in “Subject box” mode or fine-tune it here.
+            </FieldDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            disabled={detecting || !/^https?:\/\//.test(imageUrl)}
+            onClick={() => void detectBox()}
+          >
+            <ScanSearch aria-hidden="true" />
+            {detecting ? "Detecting…" : "Detect from image"}
+          </Button>
+        </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Text id="box_x0" label="Left (x0)" inputMode="decimal" value={form.box_x0} error={errors.box_x0} onChange={(value) => onChange({ box_x0: value })} />
           <Text id="box_y0" label="Top (y0)" inputMode="decimal" value={form.box_y0} error={errors.box_y0} onChange={(value) => onChange({ box_y0: value })} />

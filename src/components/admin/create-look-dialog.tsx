@@ -3,11 +3,12 @@
 /**
  * @file create-look-dialog.tsx
  * @description "New look" dialog (suiss/ui Dialog). Collects the essentials, suggests a slug
- * from the collaboration and season until the slug is edited by hand, creates the look hidden
- * (so a half-configured slide never goes live) and opens it in the editor.
+ * from the collaboration and season until the slug is edited by hand, takes the subject box
+ * from the image, creates the look hidden (so a half-configured slide never goes live) and
+ * opens it in the editor.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/looks
  */
 
@@ -16,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { ImageField, type ImageSize } from "@/components/admin/image-field";
+import type { Box } from "@/lib/geometry";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,9 +34,9 @@ import { Input } from "@/components/ui/input";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { slugify } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/notify";
-import { clearErrors, type FieldErrors, type LookForm, validateLookForm } from "@/lib/validation";
+import { boxToForm, clearErrors, type FieldErrors, type LookForm, validateLookForm } from "@/lib/validation";
 
-/** Default subject box for a new look (refined on the canvas in the editor). */
+/** Subject box for a new look whose subject could not be read from the image. */
 const DEFAULT_BOX = { box_x0: "0.2000", box_y0: "0.0400", box_x1: "0.8000", box_y1: "0.9600" };
 
 function emptyForm(): LookForm {
@@ -76,8 +78,12 @@ export function CreateLookDialog() {
     setErrors((current) => clearErrors(current, slugEdited ? changed : [...changed, "slug"]));
   }
 
-  function onImage(url: string, size?: ImageSize) {
-    update(size ? { image_url: url, image_width: String(size.width), image_height: String(size.height) } : { image_url: url });
+  function onImage(url: string, size?: ImageSize, subject?: Box) {
+    update({
+      image_url: url,
+      ...(size && { image_width: String(size.width), image_height: String(size.height) }),
+      ...(subject ? boxToForm(subject) : size && DEFAULT_BOX),
+    });
   }
 
   function onOpenChange(next: boolean) {
@@ -122,11 +128,11 @@ export function CreateLookDialog() {
         <Plus aria-hidden="true" />
         New look
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>New look</DialogTitle>
           <DialogDescription>
-            Add a collaboration slide. You can draw the subject box and place hotspots in the editor.
+            Add a collaboration slide. The subject box is read from the image; check it and place hotspots in the editor.
           </DialogDescription>
         </DialogHeader>
         <form id="create-look" onSubmit={onSubmit} noValidate>

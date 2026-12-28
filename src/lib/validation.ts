@@ -133,6 +133,15 @@ export interface LookForm {
 }
 
 /**
+ * Builds the subject-box inputs from a box (drawn on the canvas or detected from the image).
+ * @param box - Subject box fractions.
+ * @returns The four box fields with the stored 4 decimals.
+ */
+export function boxToForm(box: { x0: number; y0: number; x1: number; y1: number }): Pick<LookForm, "box_x0" | "box_y0" | "box_x1" | "box_y1"> {
+  return { box_x0: box.x0.toFixed(4), box_y0: box.y0.toFixed(4), box_x1: box.x1.toFixed(4), box_y1: box.y1.toFixed(4) };
+}
+
+/**
  * Builds form inputs from a stored look.
  * @param look - The look.
  * @returns Form state.
@@ -146,10 +155,7 @@ export function lookToForm(look: LookInput): LookForm {
     image_url: look.image_url,
     image_width: String(look.image_width),
     image_height: String(look.image_height),
-    box_x0: look.box_x0.toFixed(4),
-    box_y0: look.box_y0.toFixed(4),
-    box_x1: look.box_x1.toFixed(4),
-    box_y1: look.box_y1.toFixed(4),
+    ...boxToForm({ x0: look.box_x0, y0: look.box_y0, x1: look.box_x1, y1: look.box_y1 }),
     size_range: look.size_range,
     is_published: look.is_published,
   };

@@ -3,11 +3,12 @@
 /**
  * @file image-field.tsx
  * @description Look image input: paste a URL or upload a file through `POST /v1/admin/uploads`.
- * Either way the image is loaded once to detect its natural size, which the storefront needs
- * for its layout math.
+ * Either way a new image is read once for its natural size and its subject box, which the
+ * storefront needs for its layout math. An unchanged URL is not read again, so a box the admin
+ * has fine-tuned is kept.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/editor
  */
 
@@ -19,7 +20,19 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { describeError } from "@/lib/api/client";
 import { useAdminApi } from "@/lib/api/use-admin-api";
-import { ACCEPTED_IMAGE_TYPES, measureImage, uploadProblem } from "@/lib/image";
+import type { Box } from "@/lib/geometry";
+import { ACCEPTED_IMAGE_TYPES, detectImageSubject, measureImage, uploadProblem } from "@/lib/image";
+
+/**
+ * The hint under a measured image.
+ * @param boxFound - Whether the last read found the subject box (null: nothing read here yet).
+ * @returns The hint.
+ */
+function boxNote(boxFound: boolean | null): string {
+  if (boxFound === true) return "Subject box set from the image: check it on the canvas.";
+  if (boxFound === false) return "The subject could not be found: draw the subject box on the canvas.";
+  return "PNG, WebP or JPEG up to 10 MB. A transparent cut-out works best.";
+}
 
 /** Natural pixel size of an image. */
 export interface ImageSize {
@@ -28,9 +41,10 @@ export interface ImageSize {
 }
 
 /**
- * Controlled image URL field with upload and size detection.
+ * Controlled image URL field with upload, size detection and subject detection.
  * @param props - `value` (URL), `size` (detected or stored size, shown as a hint), `onChange`
- *   (called with the URL and, once measured, its size), and `error` (validation message).
+ *   (called with the URL and, once a new image has been read, its size and, when the subject
+ *   could be found, its subject box), and `error` (validation message).
  * @returns The field.
  */
 export function ImageField({
@@ -41,20 +55,29 @@ export function ImageField({
 }: {
   value: string;
   size?: ImageSize | null;
-  onChange: (url: string, size?: ImageSize) => void;
+  onChange: (url: string, size?: ImageSize, subject?: Box) => void;
   error?: string;
 }) {
   const api = useAdminApi();
   const inputId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
+  // The URL whose size (and box) the form already holds; re-reading it would undo a tuned box.
+  const readUrl = useRef(value.trim());
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "error"; message?: string }>({ kind: "idle" });
+  const [boxFound, setBoxFound] = useState<boolean | null>(null);
 
-  async function measure(url: string) {
-    if (!/^https?:\/\//.test(url)) return;
-    setStatus({ kind: "busy", message: "Reading image size…" });
+  /**
+   * Reads a new image's size and subject box. An uploaded file is read directly; a URL is read
+   * over CORS, and its box is skipped when its host does not allow that.
+   */
+  async function read(url: string, file?: File) {
+    if (!/^https?:\/\//.test(url) || (!file && url === readUrl.current)) return;
+    setStatus({ kind: "busy", message: "Reading the image…" });
     try {
-      const measured = await measureImage(url);
-      onChange(url, measured);
+      const [measured, subject] = await Promise.all([measureImage(url), detectImageSubject(file ?? url)]);
+      readUrl.current = url;
+      onChange(url, measured, subject?.box);
+      setBoxFound(Boolean(subject));
       setStatus({ kind: "idle" });
     } catch (caught) {
       setStatus({ kind: "error", message: describeError(caught) });
@@ -74,7 +97,7 @@ export function ImageField({
     try {
       const result = await api.uploadImage(file);
       onChange(result.url);
-      await measure(result.url);
+      await read(result.url, file);
     } catch (caught) {
       setStatus({ kind: "error", message: describeError(caught) });
     }
@@ -92,7 +115,7 @@ export function ImageField({
           placeholder="https://…"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          onBlur={(event) => void measure(event.target.value.trim())}
+          onBlur={(event) => void read(event.target.value.trim())}
           aria-invalid={Boolean(message) || undefined}
           className="min-w-0 flex-1"
         />
@@ -122,8 +145,8 @@ export function ImageField({
           {status.kind === "busy"
             ? status.message
             : size
-              ? `${size.width} × ${size.height} px. PNG, WebP or JPEG up to 10 MB; a cut-out on a light studio grey works best.`
-              : "PNG, WebP or JPEG up to 10 MB, or paste a URL."}
+              ? `${size.width} × ${size.height} px. ${boxNote(boxFound)}`
+              : "PNG, WebP or JPEG up to 10 MB, or paste a URL. A transparent cut-out works best."}
         </FieldDescription>
       )}
     </Field>

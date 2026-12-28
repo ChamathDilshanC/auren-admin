@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Look, Product } from "@/lib/api/types";
 
-import { cropStyle } from "./crop";
+import { cropRegion, cropStyle } from "./crop";
 import {
   collabName,
   countLabel,
@@ -146,6 +146,21 @@ describe("format", () => {
     expect(slugify("Lumen ×  Aïso!", "")).toBe("lumen-aiso");
     expect(slugify("--")).toBe("");
     expect(slugify("x".repeat(80)).length).toBe(64);
+  });
+});
+
+describe("cropRegion", () => {
+  it("outlines the part of the image a crop frame shows", () => {
+    expect(cropRegion(0.5, 0.5, 2, 0.75, 0.75)).toEqual({ left: 0.25, top: 0.25, width: 0.5, height: 0.5 });
+  });
+
+  it("agrees with cropStyle: the frame spans 1 / zoom of the image width around the point", () => {
+    const region = cropRegion(0.44, 0.38, 2.6, 1060 / 1484);
+    expect(region.left + region.width / 2).toBeCloseTo(0.44, 10);
+    expect(region.top + region.height / 2).toBeCloseTo(0.38, 10);
+    expect(region.width).toBeCloseTo(1 / 2.6, 10);
+    // A 392 × 420 frame over a 1060 × 1484 image: (1060 / 1484) / (2.6 × 392 / 420).
+    expect(region.height).toBeCloseTo(1060 / 1484 / (2.6 * (392 / 420)), 10);
   });
 });
 

@@ -2,10 +2,11 @@
  * @file crop-preview.tsx
  * @description Live preview of the product crops the storefront derives from the look image:
  * the quick-view close-up (392 × 420 frame at the crop zoom) and the bag thumbnail (76 × 96 at
- * 0.8 × the zoom). Uses the storefront's crop math, so what you see is what ships.
+ * 0.8 × the zoom), side by side or stacked. Uses the storefront's crop math, so what you see is
+ * what ships.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/editor
  */
 
@@ -60,21 +61,34 @@ function CropFrame({
 
 /**
  * Renders the crop previews.
- * @param props - `src` (look image), hotspot `x`/`y` fractions and the crop `zoom`.
+ * @param props - `src` (look image), hotspot `x`/`y` fractions, the crop `zoom`, and `stacked`
+ *   to put the bag thumbnail under the quick view (for a narrow column beside the look).
  * @returns The previews.
  */
-export function CropPreview({ src, x, y, zoom }: { src: string; x: number; y: number; zoom: number }) {
+export function CropPreview({
+  src,
+  x,
+  y,
+  zoom,
+  stacked = false,
+}: {
+  src: string;
+  x: number;
+  y: number;
+  zoom: number;
+  stacked?: boolean;
+}) {
   return (
-    <div className="flex items-end gap-4" aria-label="Crop preview">
-      {/* The quick view flexes to the space beside the fixed-size bag thumbnail, capped so it stays a
-          thumbnail when the dialog collapses to one column. */}
+    <div className={cn("flex gap-4", stacked ? "flex-col" : "items-end")} aria-label="Crop preview">
+      {/* Side by side, the quick view flexes to the space beside the fixed-size bag thumbnail, capped
+          so it stays a thumbnail when the dialog collapses to one column. Stacked, it fills the column. */}
       <CropFrame
         src={src}
         x={x}
         y={y}
         zoom={zoom}
         className="aspect-[392/420] w-full"
-        figureClassName="min-w-0 max-w-56 flex-1"
+        figureClassName={stacked ? "w-full" : "min-w-0 max-w-56 flex-1"}
         label={`Quick view · ${zoom.toFixed(1)}×`}
       />
       <CropFrame
