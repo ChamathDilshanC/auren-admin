@@ -3,7 +3,7 @@
 /**
  * @file product-dialog.tsx
  * @description Create/edit dialog for a product on a look (suiss/ui Dialog): code, title, USD
- * price, colour name and swatches, tag side, sizes, copy blocks, publication, and the hotspot
+ * price, colour name and swatches, tag side, sizes (size toggles), copy blocks, publication, and the hotspot
  * (placed on the whole look, with the quick-view region outlined) with crop zoom and a live
  * crop preview. Wide screens show it in three columns so it needs little or no scrolling.
  * Validates before submitting and shows the API's message if the save is rejected.
@@ -17,6 +17,7 @@ import { type FormEvent, useState } from "react";
 
 import { CropPreview } from "@/components/admin/crop-preview";
 import { HotspotPicker } from "@/components/admin/hotspot-picker";
+import { SizesField } from "@/components/admin/size-toggles";
 import { SwatchEditor } from "@/components/admin/swatch-editor";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +45,7 @@ import {
   CROP_ZOOM_MIN,
   type FieldErrors,
   parseDecimal,
+  parseSizes,
   type ProductForm,
   validateProductForm,
 } from "@/lib/validation";
@@ -170,7 +172,7 @@ export function ProductDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      {/* Three columns from 1280 px (details · copy · hotspot), two from 768 px, one on phones. */}
+      {/* Three columns from 1280 px (details · swatches and copy · hotspot), two from 768 px, one on phones. */}
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(76rem,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -203,26 +205,18 @@ export function ProductDialog({
                   <NativeSelectOption value="left">Left of the dot</NativeSelectOption>
                   <NativeSelectOption value="right">Right of the dot</NativeSelectOption>
                 </NativeSelect>
-                <FieldDescription>Flips if it would leave the screen.</FieldDescription>
+                <FieldDescription>Flips at screen edges.</FieldDescription>
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
-              <TextField
-                id="product-sizes"
-                label="Sizes"
-                placeholder="S, M, L, XL"
-                value={current.sizes}
-                error={errors.sizes}
-                onChange={(value) => set("sizes", value)}
-                description="Comma-separated, in order."
-              />
-            </div>
-            <Field>
-              <FieldLabel id="product-swatches-label">Swatches</FieldLabel>
-              <SwatchEditor value={current.swatches} onChange={(value) => set("swatches", value)} labelledBy="product-swatches-label" />
-              <FieldError>{errors.swatches}</FieldError>
-            </Field>
+            <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
+            <SizesField
+              id="product-sizes"
+              label="Sizes"
+              sizes={parseSizes(current.sizes)}
+              onChange={(sizes) => set("sizes", sizes.join(", "))}
+              error={errors.sizes}
+              hint="Click a size to turn it on or off."
+            />
             <Field orientation="horizontal">
               <Switch id="product-published" checked={current.is_published} onCheckedChange={(checked) => set("is_published", checked)} />
               <FieldLabel htmlFor="product-published">Published (shown on the storefront)</FieldLabel>
@@ -230,6 +224,11 @@ export function ProductDialog({
           </FieldGroup>
 
           <FieldGroup className="gap-5 md:col-start-1 xl:col-start-2 xl:row-start-1">
+            <Field>
+              <FieldLabel id="product-swatches-label">Swatches</FieldLabel>
+              <SwatchEditor value={current.swatches} onChange={(value) => set("swatches", value)} labelledBy="product-swatches-label" />
+              <FieldError>{errors.swatches}</FieldError>
+            </Field>
             <TextAreaField id="product-description" label="Description" value={current.description} error={errors.description} onChange={(value) => set("description", value)} />
             <TextAreaField id="product-composition" label="Composition" value={current.composition} error={errors.composition} onChange={(value) => set("composition", value)} />
             <TextAreaField id="product-fit-care" label="Fit & care" value={current.fit_care} error={errors.fit_care} onChange={(value) => set("fit_care", value)} />

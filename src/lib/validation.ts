@@ -37,6 +37,9 @@ export const CROP_ZOOM_MAX = 6;
 export const SWATCHES_MAX = 8;
 export const SIZE_LABEL_MAX = 8;
 
+/** Error shown when every size toggle is off. */
+const NO_SIZES = "Choose at least one size";
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEASON = /^[A-Z]{2}\d{2}$/;
 const IMAGE_URL = /^https?:\/\/\S+$/;
@@ -170,7 +173,7 @@ export function validateLookForm(form: LookForm): Validation<LookInput, keyof Lo
   const errors: FieldErrors<keyof LookForm> = {
     collab_primary: shortText(form.collab_primary, "Collaboration name"),
     collab_partner: shortText(form.collab_partner, "Partner name"),
-    size_range: shortText(form.size_range, "Size range"),
+    size_range: form.size_range.trim() ? shortText(form.size_range, "Size range") : NO_SIZES,
   };
   const slug = form.slug.trim();
   if (!SLUG.test(slug) || slug.length < 2 || slug.length > 64) {
@@ -291,7 +294,7 @@ export function validateProductForm(form: ProductForm): Validation<ProductInput,
     composition: longText(form.composition),
     fit_care: longText(form.fit_care),
   };
-  if (sizes.length === 0) errors.sizes = "Add at least one size";
+  if (sizes.length === 0) errors.sizes = NO_SIZES;
   else if (sizes.some((size) => size.length > SIZE_LABEL_MAX)) {
     errors.sizes = `Each size must be at most ${SIZE_LABEL_MAX} characters`;
   } else if (new Set(sizes).size !== sizes.length) errors.sizes = "Sizes must be unique";

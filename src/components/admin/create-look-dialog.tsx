@@ -4,8 +4,8 @@
  * @file create-look-dialog.tsx
  * @description "New look" dialog (suiss/ui Dialog). Collects the essentials, suggests a slug
  * from the collaboration and season until the slug is edited by hand, takes the subject box
- * from the image, creates the look hidden (so a half-configured slide never goes live) and
- * opens it in the editor.
+ * from the image, offers the size range as size toggles, creates the look hidden (so a
+ * half-configured slide never goes live) and opens it in the editor.
  * @author ChamathDilshanC
  * @created 2026-12-25
  * @lastModified 2026-12-28
@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { ImageField, type ImageSize } from "@/components/admin/image-field";
+import { SizesField } from "@/components/admin/size-toggles";
 import type { Box } from "@/lib/geometry";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { slugify } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { formatSizeRange, parseSizeRange, sizeRangeHint } from "@/lib/sizes";
 import { boxToForm, clearErrors, type FieldErrors, type LookForm, validateLookForm } from "@/lib/validation";
 
 /** Subject box for a new look whose subject could not be read from the image. */
@@ -192,16 +194,14 @@ export function CreateLookDialog() {
               onChange={onImage}
               error={errors.image_url}
             />
-            <Field>
-              <FieldLabel htmlFor="new-size-range">Size range</FieldLabel>
-              <Input
-                id="new-size-range"
-                value={form.size_range}
-                onChange={(event) => update({ size_range: event.target.value })}
-                aria-invalid={Boolean(errors.size_range) || undefined}
-              />
-              <FieldError>{errors.size_range}</FieldError>
-            </Field>
+            <SizesField
+              id="new-size-range"
+              label="Size range"
+              sizes={parseSizeRange(form.size_range)}
+              onChange={(sizes) => update({ size_range: formatSizeRange(sizes) })}
+              error={errors.size_range}
+              hint={sizeRangeHint(form.size_range)}
+            />
           </FieldGroup>
         </form>
         <DialogFooter>

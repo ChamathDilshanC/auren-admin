@@ -5,10 +5,11 @@
  * @description The look editor: the image canvas (subject box and hotspots) beside tabs for
  * the look's products and details. Hotspot moves and product changes save immediately; detail
  * edits (including a drawn box) are a draft saved with "Save look". Leaving with unsaved
- * details asks for confirmation.
+ * details asks for confirmation. A new product starts with a suggested code (the look's code,
+ * or the next number in the store) and the look's sizes.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/editor
  */
 
@@ -35,6 +36,8 @@ import { collabName } from "@/lib/format";
 import { type Box, boxCentre, type Point } from "@/lib/geometry";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { moveItem, positionChanges } from "@/lib/order";
+import { suggestProductCode } from "@/lib/product-code";
+import { parseSizeRange } from "@/lib/sizes";
 import { useResource } from "@/lib/use-resource";
 import {
   clearErrors,
@@ -68,9 +71,20 @@ function sameForm(a: LookForm, b: LookForm): boolean {
   return (Object.keys(a) as (keyof LookForm)[]).every((key) => a[key] === b[key]);
 }
 
-function newProductForm(at: Point): ProductForm {
+/** Sizes given to a new product when its look has no size range. */
+const DEFAULT_SIZES = ["S", "M", "L", "XL"];
+
+/**
+ * The form for a new product.
+ * @param at - Where its hotspot starts.
+ * @param code - The suggested code (see `suggestProductCode`).
+ * @param sizeRange - The look's size range, which the product's sizes start from.
+ * @returns The form state.
+ */
+function newProductForm(at: Point, code: string, sizeRange: string): ProductForm {
+  const sizes = parseSizeRange(sizeRange);
   return {
-    code: "",
+    code,
     title: "",
     price: "",
     colour_name: "",
@@ -80,7 +94,7 @@ function newProductForm(at: Point): ProductForm {
     crop_zoom: DEFAULT_CROP_ZOOM,
     hotspot_x: at.x.toFixed(4),
     hotspot_y: at.y.toFixed(4),
-    sizes: "S, M, L, XL",
+    sizes: (sizes.length > 0 ? sizes : DEFAULT_SIZES).join(", "),
     description: "",
     composition: "",
     fit_care: "",
@@ -150,6 +164,8 @@ export function LookEditor({ lookId }: { lookId: string }) {
 
 function LookWorkspace({ initial }: { initial: Look }) {
   const api = useAdminApi();
+  // Every look's product codes, so a new look's first product gets the next number in the store.
+  const store = useResource("looks", () => api.listLooks());
   const [saved, setSaved] = useState<Look>(initial);
   const [draft, setDraft] = useState<LookForm>(() => lookToForm(initial));
   const [errors, setErrors] = useState<FieldErrors<keyof LookForm>>({});
@@ -265,7 +281,19 @@ function LookWorkspace({ initial }: { initial: Look }) {
   }
 
   function openAdd() {
-    setDialog({ key: Date.now(), target: { mode: "create", lookId: saved.id, initial: newProductForm(boxCentre(savedBox(saved))) } });
+    // This look's products come from local state (it has the latest saves); the other looks'
+    // from the store list. If that list has not loaded, the number starts from this look alone.
+    const storeCodes = (store.data ?? [])
+      .filter((other) => other.id !== saved.id)
+      .flatMap((other) => other.products.map((product) => product.code));
+    const code = suggestProductCode({
+      primary: saved.collab_primary,
+      partner: saved.collab_partner,
+      lookCodes: products.map((product) => product.code),
+      storeCodes,
+    });
+    const initialForm = newProductForm(boxCentre(savedBox(saved)), code, saved.size_range);
+    setDialog({ key: Date.now(), target: { mode: "create", lookId: saved.id, initial: initialForm } });
   }
 
   function openEdit(product: Product) {

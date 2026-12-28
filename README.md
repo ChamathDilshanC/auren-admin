@@ -19,6 +19,7 @@ the API contract (`docs/API_SPEC.md`).
 | Looks list: thumbnail, collab, season, product count, publish toggle, move up/down, create dialog, delete confirmation | FR-032 | Implemented · Verified (browser) |
 | Look editor: details form, image by upload or URL (natural size measured, subject box detected from the image), subject box redetected on request or drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
 | Products: hotspot placed by clicking or dragging on the image (or on the whole look inside the product dialog, with the quick-view region outlined), tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
+| Size toggles for a look's size range and a product's sizes; a new product's code and sizes suggested from its look and the store | FR-033, FR-034 | Implemented · Verified (browser, Vitest) |
 | Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
 | Currencies: "Default" badge, the default kept active, and the daily live rate (with its date) under each stored rate while live rates are on | FR-035 | Implemented · Verified (Vitest); browser check pending |
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
@@ -146,6 +147,15 @@ flowchart LR
   image's pixels. `detectImageSubject` in `src/lib/image.ts` decodes an uploaded file
   directly, or loads a URL with CORS, draws it at most 640 px on its long side, and passes
   the pixels on. Nothing is uploaded or stored besides the four box fractions.
+- **Sizes.** `src/lib/sizes.ts` (pure, tested) turns a look's stored range ("S-M-L-XL") and a
+  product's list into toggles: the standard letter sizes XS–XXL plus any stored label outside
+  them, which is kept so editing never drops a size. Pressed sizes are stored smallest first.
+  `SizeToggles` renders them with the vendored suiss/ui toggle group.
+- **Product codes.** `src/lib/product-code.ts` (pure, tested) suggests a new product's code.
+  A code names a look's collection and is shared by its products ("AK 07"), so a new product
+  takes its look's code. A look's first product gets the initials of the two collaboration
+  names and the number after the highest one in the store ("AA 12"). The editor reads the
+  store's codes from `GET /v1/admin/looks`. The field stays editable.
 
 ### Layout
 
@@ -176,11 +186,16 @@ flowchart LR
   Details tab, then **Save look**.
   An unsaved-changes bar appears under the image, and the browser asks before a reload or
   tab close would discard unsaved details. In-app links do not ask, so save or reset first.
-- **Products.** Add or edit a product in the dialog. It shows the whole look: click or drag
+- **Sizes.** Click a size box to turn it on or off (arrow keys move between boxes, Space or
+  Enter toggles). A look's range is shown on the storefront as "Size: S-M-L-XL". A new
+  product starts with its look's sizes.
+- **Products.** A new product's code is filled in: its look's code, or for a look's first
+  product the collaboration initials and the next number in the store. Add or edit a product
+  in the dialog. It shows the whole look: click or drag
   on it (or use the arrow keys) to place the hotspot. A dashed blue frame marks the part of
   the look the quick view shows. The quick-view and bag thumbnails are close-ups cut from the
   look around the hotspot, and update live as you change the crop zoom or hotspot. From
-  1280 px the dialog has three columns (details · copy · hotspot), so it needs no scrolling
+  1280 px the dialog has three columns (details · swatches and copy · hotspot), so it needs no scrolling
   on screens 720 px tall or more. The ↑ ↓ buttons set the tag order.
 - New looks are created **hidden**. Publish them from the looks list or the Details tab
   once they have products.
@@ -226,6 +241,13 @@ transparent cut-out whose model runs from the top edge to the bottom edge:
   1536 × 730, 1440 × 789 and 1280 × 720; 56 px at 1366 × 657; no horizontal overflow at any
   size down to 390 px. A click on the look and Shift + → moved the hotspot, and the product
   saved with it.
+- Size toggles (later the same day): pressed sizes fill with ink and hover keeps them
+  readable. Turning XL off and XS on showed "Size: XS-S-M-L"; arrow keys and Space toggled
+  XXL. With every size off, **Create look** showed "Choose at least one size" and marked each
+  box. A new product on Asker × KODA was given "AK 07" and the look's S–XL; on a new
+  "Test Code × AUREN" look (S–XXL) it was given "TA 12" and S–XXL. The product dialog still
+  needed no scrolling at 1920 × 937, 1536 × 730, 1440 × 789 and 1280 × 720 (56 px at
+  1366 × 657), with no horizontal overflow at 390 and 900 px. The test look was deleted.
 - Created a look (fields validated, slug derived), added and deleted a product, deleted
   the look. Image upload stored a PNG in Storage and measured it (400 × 500).
 - Currencies (invalid rate blocked, live example, save) and settings (required name,
