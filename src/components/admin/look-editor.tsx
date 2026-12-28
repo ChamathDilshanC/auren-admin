@@ -29,7 +29,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, describeError } from "@/lib/api/client";
-import type { Look, Product } from "@/lib/api/types";
+import type { Look, Product, SizeGuide } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { storefrontUrl } from "@/lib/env";
 import { collabName } from "@/lib/format";
@@ -86,6 +86,8 @@ function newProductForm(at: Point, code: string, sizeRange: string): ProductForm
   return {
     code,
     title: "",
+    // The most common garment that shares the look's letter sizes; the admin picks the real one.
+    category: "tops",
     price: "",
     colour_name: "",
     // Tags point away from the body: a dot right of centre gets its tag on the right.
@@ -123,7 +125,11 @@ function EditorSkeleton() {
  */
 export function LookEditor({ lookId }: { lookId: string }) {
   const api = useAdminApi();
-  const look = useResource(`look:${lookId}`, () => api.getLook(lookId));
+  const look = useResource(`look:${lookId}`, async () => {
+    // The product dialog cannot offer sizes without the guide, so the two load together.
+    const [stored, sizeGuide] = await Promise.all([api.getLook(lookId), api.sizeGuide()]);
+    return { stored, sizeGuide };
+  });
 
   const breadcrumb = (
     <Link href="/looks" className="hover:text-foreground">
@@ -159,10 +165,10 @@ export function LookEditor({ lookId }: { lookId: string }) {
       </>
     );
   }
-  return <LookWorkspace key={look.data.id} initial={look.data} />;
+  return <LookWorkspace key={look.data.stored.id} initial={look.data.stored} sizeGuide={look.data.sizeGuide} />;
 }
 
-function LookWorkspace({ initial }: { initial: Look }) {
+function LookWorkspace({ initial, sizeGuide }: { initial: Look; sizeGuide: SizeGuide }) {
   const api = useAdminApi();
   // Every look's product codes, so a new look's first product gets the next number in the store.
   const store = useResource("looks", () => api.listLooks());
@@ -417,7 +423,14 @@ function LookWorkspace({ initial }: { initial: Look }) {
       </div>
 
       {dialog ? (
-        <ProductDialog key={dialog.key} target={dialog.target} imageUrl={imageUrl} onClose={() => setDialog(null)} onSaved={onProductSaved} />
+        <ProductDialog
+          key={dialog.key}
+          target={dialog.target}
+          sizeGuide={sizeGuide}
+          imageUrl={imageUrl}
+          onClose={() => setDialog(null)}
+          onSaved={onProductSaved}
+        />
       ) : null}
       <ConfirmDelete
         open={toDelete !== null}

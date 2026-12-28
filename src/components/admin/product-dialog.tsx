@@ -2,10 +2,10 @@
 
 /**
  * @file product-dialog.tsx
- * @description Create/edit dialog for a product on a look (suiss/ui Dialog): code, title, USD
- * price, colour name and swatches, tag side, sizes (size toggles), copy blocks, publication, and the hotspot
- * (placed on the whole look, with the quick-view region outlined) with crop zoom and a live
- * crop preview. Wide screens show it in three columns so it needs little or no scrolling.
+ * @description Create/edit dialog for a product on a look (suiss/ui Dialog): code, title,
+ * category, USD price, colour name and swatches, tag side, sizes (toggles for the category's
+ * sizes), copy blocks, publication, and the hotspot (placed on the whole look, with the
+ * quick-view region outlined) with crop zoom and a live crop preview. Wide screens show it in three columns so it needs little or no scrolling.
  * Validates before submitting and shows the API's message if the save is rejected.
  * @author ChamathDilshanC
  * @created 2026-12-25
@@ -35,10 +35,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { Product } from "@/lib/api/types";
+import type { Category, Product, SizeGuide } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { clamp01 } from "@/lib/geometry";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { categorySizes, describeFootwearSize, sizesAfterCategoryChange } from "@/lib/sizes";
 import {
   clearErrors,
   CROP_ZOOM_MAX,
@@ -54,6 +55,8 @@ import {
 export type ProductDialogTarget = { mode: "create"; lookId: string; initial: ProductForm } | { mode: "edit"; product: Product; initial: ProductForm };
 
 type Errors = FieldErrors<keyof ProductForm>;
+
+const SIZE_HINT = "Click a size to turn it on or off.";
 
 function TextField({
   id,
@@ -114,17 +117,19 @@ function TextAreaField({
 
 /**
  * The product dialog. Mount it with a `key` per target so the form state starts fresh.
- * @param props - `target` (null keeps it closed), `imageUrl` (the look image for the crop
- *   preview), `onClose`, and `onSaved(product)` (called with the API's stored product).
+ * @param props - `target` (null keeps it closed), `sizeGuide` (the sizes of each category),
+ *   `imageUrl` (the look image for the crop preview), `onClose`, and `onSaved(product)` (called with the API's stored product).
  * @returns The dialog.
  */
 export function ProductDialog({
   target,
+  sizeGuide,
   imageUrl,
   onClose,
   onSaved,
 }: {
   target: ProductDialogTarget | null;
+  sizeGuide: SizeGuide;
   imageUrl: string;
   onClose: () => void;
   onSaved: (product: Product) => void;
@@ -140,6 +145,18 @@ export function ProductDialog({
   function set<K extends keyof ProductForm>(key: K, value: ProductForm[K]) {
     setForm((previous) => (previous ? { ...previous, [key]: value } : previous));
     setErrors((previous) => clearErrors(previous, [key]));
+  }
+
+  function changeCategory(category: Category) {
+    const sizes = sizesAfterCategoryChange(parseSizes(current.sizes), category, categorySizes(sizeGuide, category));
+    setForm({ ...current, category, sizes: sizes.join(", ") });
+    setErrors((previous) => clearErrors(previous, ["category", "sizes"]));
+  }
+
+  /** The other size systems, shown when pointing at a shoe size. */
+  function describeSize(size: string): string | undefined {
+    const row = current.category === "footwear" ? sizeGuide.footwear.find((entry) => entry.eu === size) : undefined;
+    return row && describeFootwearSize(row);
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -208,14 +225,42 @@ export function ProductDialog({
                 <FieldDescription>Flips at screen edges.</FieldDescription>
               </Field>
             </div>
-            <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="product-category">Category</FieldLabel>
+                <NativeSelect
+                  id="product-category"
+                  className="w-full"
+                  value={current.category}
+                  onChange={(event) => {
+                    const chosen = sizeGuide.categories.find((entry) => entry.key === event.target.value);
+                    if (chosen) changeCategory(chosen.key);
+                  }}
+                >
+                  {sizeGuide.categories.map((category) => (
+                    <NativeSelectOption key={category.key} value={category.key}>
+                      {category.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <TextField id="product-colour" label="Colour name" placeholder="Carbon" value={current.colour_name} error={errors.colour_name} onChange={(value) => set("colour_name", value)} />
+            </div>
             <SizesField
+              // Another category offers other sizes, so the toggles start over with it.
+              key={current.category}
               id="product-sizes"
-              label="Sizes"
+              label={current.category === "footwear" ? "Sizes (EU)" : "Sizes"}
               sizes={parseSizes(current.sizes)}
               onChange={(sizes) => set("sizes", sizes.join(", "))}
+              offered={categorySizes(sizeGuide, current.category)}
+              describeSize={describeSize}
               error={errors.sizes}
-              hint="Click a size to turn it on or off."
+              hint={
+                current.category === "footwear"
+                  ? `${SIZE_HINT} Shoppers also see UK, US and foot length.`
+                  : SIZE_HINT
+              }
             />
             <Field orientation="horizontal">
               <Switch id="product-published" checked={current.is_published} onCheckedChange={(checked) => set("is_published", checked)} />

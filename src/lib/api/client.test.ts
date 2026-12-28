@@ -1,7 +1,8 @@
 /**
  * @file client.test.ts
  * @description Tests the admin API client: authentication header, request shapes, the error
- * envelope, auth-error hooks, network failures, error descriptions and the published rates.
+ * envelope, auth-error hooks, network failures, error descriptions, the published rates and the
+ * order, stock and drop calls.
  * @author ChamathDilshanC
  * @created 2026-12-25
  * @lastModified 2026-12-28
@@ -85,6 +86,31 @@ describe("createAdminApi", () => {
   it("treats a catalog without exchange_rates as stored rates", async () => {
     const { api } = setup(json(200, { looks: [], currencies: [] }));
     await expect(api.publishedRates()).resolves.toEqual({ exchange_rates: { source: "stored", as_of: null }, rates: {} });
+  });
+
+  it("sends only the order filters that are set", async () => {
+    const { api, call } = setup(json(200, { items: [], total: 0 }));
+    await api.listOrders({ search: "a&b@x.lk", limit: 20, offset: 40 });
+    expect(call().url).toBe("http://api.test/v1/admin/orders?limit=20&offset=40&search=a%26b%40x.lk");
+  });
+
+  it("asks for days in the admin's time zone", async () => {
+    const offset = vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(-330);
+    const { api, call } = setup(json(200, []));
+    await api.stockActivity(30);
+    expect(call().url).toBe("http://api.test/v1/admin/stock/activity?days=30&utc_offset_minutes=330");
+    offset.mockRestore();
+  });
+
+  it("receives stock and replaces drops at their own paths", async () => {
+    const receipt = { lines: [{ size: "42", quantity: 3 }], unit_cost_usd: 90, note: "" };
+    const stock = setup(json(201, {}));
+    await stock.api.receiveStock("p1", receipt);
+    expect(stock.call().url).toBe("http://api.test/v1/admin/stock/p1/receipts");
+    expect(stock.call().init.body).toBe(JSON.stringify(receipt));
+    const drops = setup(json(200, {}));
+    await drops.api.replaceDrop("d1", {} as never);
+    expect(drops.call()).toMatchObject({ url: "http://api.test/v1/admin/drops/d1", init: { method: "PUT" } });
   });
 
   it("returns undefined for 204 responses", async () => {

@@ -2,10 +2,11 @@
  * @file use-resource.ts
  * @description Minimal client-side data hook for the admin pages: loads once per key, exposes
  * loading/error state, a reload function and a local setter for optimistic updates. Responses
- * for an earlier key, or arriving after unmount, are ignored.
+ * for an earlier key, or arriving after unmount, are ignored. The last loaded value stays
+ * readable while another key loads, so a filter change does not blank the page.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin
  */
 
@@ -22,6 +23,8 @@ interface Settled<T> {
 export interface Resource<T> {
   /** Last value loaded for the current key (kept while reloading the same key). */
   data: T | undefined;
+  /** Last value loaded for any key: what to show dimmed while a new key loads. */
+  latest: T | undefined;
   /** Error of the latest load, if it failed. */
   error: unknown;
   /** True until the latest load for the current key settles. */
@@ -73,6 +76,7 @@ export function useResource<T>(key: string, load: () => Promise<T>): Resource<T>
   const current = sameKey && settled.version === version;
   return {
     data: sameKey ? settled.data : undefined,
+    latest: settled?.data,
     error: current ? settled.error : undefined,
     loading: !current,
     reload,

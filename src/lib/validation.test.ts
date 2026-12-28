@@ -46,6 +46,7 @@ const look: LookInput = {
 const product: ProductInput = {
   code: "AK 07",
   title: "Tech Trench",
+  category: "outerwear",
   price_usd: 1240,
   hotspot_x: 0.44,
   hotspot_y: 0.38,

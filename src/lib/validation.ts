@@ -11,6 +11,7 @@
  */
 
 import type {
+  Category,
   Currency,
   CurrencyPatch,
   LookInput,
@@ -71,7 +72,8 @@ function longText(value: string): string | undefined {
   return value.trim().length > LONG_TEXT_MAX ? `Must be at most ${LONG_TEXT_MAX} characters` : undefined;
 }
 
-function money(text: string): { value?: number; error?: string } {
+/** Parses a USD amount with at most two decimals. */
+export function money(text: string): { value?: number; error?: string } {
   if (!text.trim()) return { error: "Enter an amount" };
   const value = parseDecimal(text);
   if (value === null) return { error: "Enter a number of 0 or more, like 1240 or 12.50" };
@@ -86,7 +88,8 @@ function fraction(text: string): { value?: number; error?: string } {
   return { value: Math.round(value * 10_000) / 10_000 };
 }
 
-function integerIn(text: string, min: number, max: number): { value?: number; error?: string } {
+/** Parses a whole number within a range. */
+export function integerIn(text: string, min: number, max: number): { value?: number; error?: string } {
   const trimmed = text.trim();
   if (!INTEGER.test(trimmed)) return { error: "Enter a whole number" };
   const value = Number(trimmed);
@@ -114,7 +117,7 @@ export function clearErrors<K extends string>(errors: FieldErrors<K>, keys: read
  * Returns the errors, or the payload when there are none. `build` runs only when every field
  * parsed, which is why the builders below may treat each parsed value as defined.
  */
-function finish<T, K extends string>(errors: FieldErrors<K>, build: () => T): Validation<T, K> {
+export function finish<T, K extends string>(errors: FieldErrors<K>, build: () => T): Validation<T, K> {
   return Object.values(errors).some(Boolean) ? { ok: false, errors } : { ok: true, value: build() };
 }
 
@@ -223,6 +226,7 @@ export function validateLookForm(form: LookForm): Validation<LookInput, keyof Lo
 export interface ProductForm {
   code: string;
   title: string;
+  category: Category;
   price: string;
   colour_name: string;
   tag_side: TagSide;
@@ -246,6 +250,7 @@ export function productToForm(product: ProductInput): ProductForm {
   return {
     code: product.code,
     title: product.title,
+    category: product.category,
     price: product.price_usd.toFixed(2),
     colour_name: product.colour_name,
     tag_side: product.tag_side,
@@ -307,6 +312,7 @@ export function validateProductForm(form: ProductForm): Validation<ProductInput,
   return finish(errors, () => ({
     code: form.code.trim(),
     title: form.title.trim(),
+    category: form.category,
     price_usd: price.value as number,
     hotspot_x: x.value as number,
     hotspot_y: y.value as number,
