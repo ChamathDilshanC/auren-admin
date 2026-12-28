@@ -1,10 +1,10 @@
 /**
  * @file client.test.ts
  * @description Tests the admin API client: authentication header, request shapes, the error
- * envelope, auth-error hooks, network failures and error descriptions.
+ * envelope, auth-error hooks, network failures, error descriptions and the published rates.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/api
  */
 
@@ -67,6 +67,24 @@ describe("createAdminApi", () => {
     expect(body).toBeInstanceOf(FormData);
     expect((body.get("file") as File).name).toBe("look.png");
     expect(call().headers["content-type"]).toBeUndefined();
+  });
+
+  it("reads the published rates from the public catalog", async () => {
+    const lkr = { code: "LKR", symbol: "Rs", rate: 332.95, decimals: 2, sort_order: 0, is_active: true };
+    const usd = { code: "USD", symbol: "$", rate: 1, decimals: 2, sort_order: 1, is_active: true };
+    const { api, call } = setup(
+      json(200, { looks: [], currencies: [lkr, usd], exchange_rates: { source: "live", as_of: "2026-12-27" } }),
+    );
+    await expect(api.publishedRates()).resolves.toEqual({
+      exchange_rates: { source: "live", as_of: "2026-12-27" },
+      rates: { LKR: 332.95, USD: 1 },
+    });
+    expect(call().url).toBe("http://api.test/v1/catalog");
+  });
+
+  it("treats a catalog without exchange_rates as stored rates", async () => {
+    const { api } = setup(json(200, { looks: [], currencies: [] }));
+    await expect(api.publishedRates()).resolves.toEqual({ exchange_rates: { source: "stored", as_of: null }, rates: {} });
   });
 
   it("returns undefined for 204 responses", async () => {

@@ -6,11 +6,19 @@
  * these checks exist for immediate inline feedback, not for security.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/forms
  */
 
-import type { Currency, CurrencyPatch, LookInput, ProductInput, StoreSettings, TagSide } from "@/lib/api/types";
+import type {
+  Currency,
+  CurrencyPatch,
+  LookInput,
+  ProductInput,
+  StoreSettings,
+  StoreSettingsPatch,
+  TagSide,
+} from "@/lib/api/types";
 
 /** Field-level error messages keyed by form field. */
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
@@ -329,12 +337,22 @@ export function currencyToForm(currency: Currency): CurrencyForm {
   };
 }
 
+/** Context a currency row is validated in. */
+export interface CurrencyRules {
+  /** Whether this is the store's default currency, which the API keeps active. */
+  isDefault?: boolean;
+}
+
 /**
  * Validates a currency row.
  * @param form - Raw inputs.
+ * @param rules - Whether the row is the store's default currency.
  * @returns The update payload or field errors.
  */
-export function validateCurrencyForm(form: CurrencyForm): Validation<Required<CurrencyPatch>, keyof CurrencyForm> {
+export function validateCurrencyForm(
+  form: CurrencyForm,
+  rules: CurrencyRules = {},
+): Validation<Required<CurrencyPatch>, keyof CurrencyForm> {
   const rate = parseDecimal(form.rate);
   const places = integerIn(form.decimals, 0, 4);
   const order = integerIn(form.sort_order, -1_000_000, 1_000_000);
@@ -344,6 +362,7 @@ export function validateCurrencyForm(form: CurrencyForm): Validation<Required<Cu
     rate: rate === null || rate <= 0 || rate > RATE_MAX ? "Enter a rate above 0" : undefined,
     decimals: places.error,
     sort_order: order.error,
+    is_active: rules.isDefault && !form.is_active ? "The default currency must stay active" : undefined,
   };
   return finish(errors, () => ({
     symbol,
@@ -360,6 +379,8 @@ export interface SettingsForm {
   free_shipping_threshold_usd: string;
   shipping_fee_usd: string;
   shipping_note: string;
+  default_currency: string;
+  live_exchange_rates: boolean;
 }
 
 /**
@@ -373,15 +394,21 @@ export function settingsToForm(settings: StoreSettings): SettingsForm {
     free_shipping_threshold_usd: settings.free_shipping_threshold_usd.toFixed(2),
     shipping_fee_usd: settings.shipping_fee_usd.toFixed(2),
     shipping_note: settings.shipping_note,
+    default_currency: settings.default_currency,
+    live_exchange_rates: settings.live_exchange_rates,
   };
 }
 
 /**
  * Validates the settings form.
  * @param form - Raw inputs.
+ * @param activeCodes - Codes of the active currencies; the default must be one of them.
  * @returns The settings payload or field errors.
  */
-export function validateSettingsForm(form: SettingsForm): Validation<StoreSettings, keyof SettingsForm> {
+export function validateSettingsForm(
+  form: SettingsForm,
+  activeCodes: readonly string[],
+): Validation<StoreSettings, keyof SettingsForm> {
   const threshold = money(form.free_shipping_threshold_usd);
   const fee = money(form.shipping_fee_usd);
   const errors: FieldErrors<keyof SettingsForm> = {
@@ -389,11 +416,30 @@ export function validateSettingsForm(form: SettingsForm): Validation<StoreSettin
     free_shipping_threshold_usd: threshold.error,
     shipping_fee_usd: fee.error,
     shipping_note: longText(form.shipping_note),
+    default_currency: activeCodes.includes(form.default_currency) ? undefined : "Choose an active currency",
   };
   return finish(errors, () => ({
     store_name: form.store_name.trim(),
     free_shipping_threshold_usd: threshold.value as number,
     shipping_fee_usd: fee.value as number,
     shipping_note: form.shipping_note.trim(),
+    default_currency: form.default_currency,
+    live_exchange_rates: form.live_exchange_rates,
   }));
+}
+
+/**
+ * Keeps only the settings that differ from the stored ones. Sending just the changes keeps a
+ * save independent of fields the admin did not touch (for example columns a database has not
+ * been migrated to yet).
+ * @param next - The validated settings.
+ * @param stored - The settings as last loaded or saved.
+ * @returns The fields to PATCH; empty when nothing changed.
+ */
+export function settingsPatch(next: StoreSettings, stored: StoreSettings): StoreSettingsPatch {
+  const patch: StoreSettingsPatch = {};
+  for (const key of Object.keys(next) as (keyof StoreSettings)[]) {
+    if (next[key] !== stored[key]) Object.assign(patch, { [key]: next[key] });
+  }
+  return patch;
 }

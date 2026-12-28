@@ -20,7 +20,9 @@ the API contract (`docs/API_SPEC.md`).
 | Look editor: details form, image by upload or URL (natural size measured), subject box drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
 | Products: hotspot placed by clicking or dragging on the image, tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
 | Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
+| Currencies: "Default" badge, the default kept active, and the daily live rate (with its date) under each stored rate while live rates are on | FR-035 | Implemented · Verified (Vitest); browser check pending |
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
+| Settings: default currency (active currencies only) and the live-exchange-rates switch | FR-036 | Implemented · Verified (Vitest); browser check pending |
 | Toasts for every save; suiss/ui confirmation dialogs for deletes; inline validation that mirrors the API rules | FR-037 | Implemented · Verified (browser, Vitest) |
 | Security headers on every route; `noindex`; CSP limited to this origin, the API and Supabase in production builds | — | Implemented · Verified (Vitest, `pnpm start` + browser) |
 
@@ -215,6 +217,22 @@ headers on:
 
 Signed-in screens were not re-run in that build, because the local Supabase stack was off.
 
+The default-currency and live-rates controls added on 2026-12-28 are covered by unit tests
+(validation, the published-rates client call and formatting). They have not yet been checked
+in a browser, because signing in needs the local Supabase stack, which was off
+(**Open Question** until that run).
+
+### Currencies and live rates
+
+- **Settings → Default currency** picks what a first-time storefront visitor sees. Only
+  active currencies can be chosen, mirroring the API (`422` otherwise).
+- **Settings → Live exchange rates** makes the API convert the public catalog with the daily
+  market rate (free, keyless feed, cached for an hour) wherever the feed has one. The rates
+  on the Currencies page stay the fallback.
+- **Currencies** marks the default with a badge and keeps it active (the API refuses to
+  deactivate it with `422`). With live rates on, each row shows the rate the storefront uses
+  now, read from the public `GET /v1/catalog`, and the example column uses the stored rate.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -224,6 +242,8 @@ Signed-in screens were not re-run in that build, because the local Supabase stac
 | "Could not reach the API" toasts | The API is down, `NEXT_PUBLIC_API_URL` is wrong, or the API's `CORS_ORIGINS` lacks `http://localhost:3001` |
 | An upload is rejected | Only PNG, WebP and JPEG up to 10 MB are accepted; the admin checks first, and the API answers 415 or 413 |
 | Storefront still shows old data | It revalidates the catalog every 30 s; reload after that |
+| "Live …" rates do not appear on the Currencies page | Live rates are off in Settings, the API could not reach the rate feed (it then serves the stored rates), or the currency is inactive or missing from the feed |
+| Saving the default currency or the live-rates switch fails after an upgrade (other settings save) | The database lacks the `default_currency` / `live_exchange_rates` columns. Apply the parent migration first. The form sends only changed fields, so other settings keep saving |
 | Production build: sign-in or API calls fail with `connect-src` CSP errors in the console | The API or Supabase URL was missing or different at build time. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SUPABASE_URL`, then rebuild/redeploy |
 
 ## Contributing

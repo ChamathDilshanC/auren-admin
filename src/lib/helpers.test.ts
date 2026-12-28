@@ -4,7 +4,7 @@
  * parity with the storefront and pre-upload checks.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin
  */
 
@@ -13,7 +13,16 @@ import { describe, expect, it } from "vitest";
 import type { Look, Product } from "@/lib/api/types";
 
 import { cropStyle } from "./crop";
-import { collabName, countLabel, formatConverted, formatFraction, formatUsd, slugify } from "./format";
+import {
+  collabName,
+  countLabel,
+  formatConverted,
+  formatFraction,
+  formatRate,
+  formatRateDate,
+  formatUsd,
+  slugify,
+} from "./format";
 import { uploadProblem } from "./image";
 import { moveItem, positionChanges } from "./order";
 import { catalogStats } from "./stats";
@@ -115,6 +124,14 @@ describe("format", () => {
     expect(formatUsd(1240)).toBe("$1,240.00");
     expect(formatConverted(1240, { symbol: "¥", rate: 151, decimals: 0 })).toBe("¥187,240");
     expect(formatConverted(1240, { symbol: "£", rate: 0.79, decimals: 2 })).toBe("£979.60");
+    expect(formatConverted(1240, { symbol: "Rs", rate: 333, decimals: 2 })).toBe("Rs\u00a0412,920.00");
+  });
+
+  it("formats exchange rates and their dates", () => {
+    expect(formatRate(332.953956)).toBe("332.954");
+    expect(formatRate(0.92141)).toBe("0.9214");
+    expect(formatRateDate("2026-12-27")).toBe("27 Dec 2026");
+    expect(formatRateDate("not-a-date")).toBe("not-a-date");
   });
 
   it("formats names, fractions and counts", () => {

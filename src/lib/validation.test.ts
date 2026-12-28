@@ -4,7 +4,7 @@
  * builds from raw inputs.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/forms
  */
 
@@ -19,6 +19,7 @@ import {
   parseDecimal,
   parseSizes,
   productToForm,
+  settingsPatch,
   settingsToForm,
   validateCurrencyForm,
   validateLookForm,
@@ -177,17 +178,56 @@ describe("validateCurrencyForm", () => {
       expect.arrayContaining(["rate", "decimals", "symbol"]),
     );
   });
+
+  it("keeps the default currency active, as the API does", () => {
+    const off = { ...currencyToForm(jpy), is_active: false };
+    const result = validateCurrencyForm(off, { isDefault: true });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.is_active).toMatch(/default currency/);
+    expect(validateCurrencyForm(off).ok).toBe(true);
+    expect(validateCurrencyForm(currencyToForm(jpy), { isDefault: true }).ok).toBe(true);
+  });
 });
 
 describe("validateSettingsForm", () => {
-  const settings = { store_name: "AUREN", free_shipping_threshold_usd: 500, shipping_fee_usd: 25, shipping_note: "Ships in 2 days." };
+  const settings = {
+    store_name: "AUREN",
+    free_shipping_threshold_usd: 500,
+    shipping_fee_usd: 25,
+    shipping_note: "Ships in 2 days.",
+    default_currency: "LKR",
+    live_exchange_rates: true,
+  };
+  const active = ["LKR", "USD", "EUR"];
 
   it("round-trips the stored settings", () => {
-    expect(validateSettingsForm(settingsToForm(settings))).toEqual({ ok: true, value: settings });
+    expect(validateSettingsForm(settingsToForm(settings), active)).toEqual({ ok: true, value: settings });
+  });
+
+  it("keeps the live-rates switch as set", () => {
+    const result = validateSettingsForm({ ...settingsToForm(settings), live_exchange_rates: false }, active);
+    expect(result.ok && result.value.live_exchange_rates).toBe(false);
+  });
+
+  it("sends only the changed settings", () => {
+    expect(settingsPatch({ ...settings, store_name: "AUREN LAB" }, settings)).toEqual({ store_name: "AUREN LAB" });
+    expect(settingsPatch({ ...settings, live_exchange_rates: false }, settings)).toEqual({ live_exchange_rates: false });
+    expect(settingsPatch(settings, settings)).toEqual({});
+  });
+
+  it("requires the default currency to be active, as the API does", () => {
+    const result = validateSettingsForm({ ...settingsToForm(settings), default_currency: "JPY" }, active);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.default_currency).toBe("Choose an active currency");
   });
 
   it("requires a store name of at most 40 characters and valid amounts", () => {
-    const result = validateSettingsForm({ ...settingsToForm(settings), store_name: "x".repeat(41), shipping_fee_usd: "-5" });
+    const result = validateSettingsForm(
+      { ...settingsToForm(settings), store_name: "x".repeat(41), shipping_fee_usd: "-5" },
+      active,
+    );
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors.store_name).toMatch(/at most 40/);
