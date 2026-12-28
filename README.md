@@ -22,6 +22,7 @@ the API contract (`docs/API_SPEC.md`).
 | Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
 | Toasts for every save; suiss/ui confirmation dialogs for deletes; inline validation that mirrors the API rules | FR-037 | Implemented · Verified (browser, Vitest) |
+| Security headers on every route; `noindex`; CSP limited to this origin, the API and Supabase in production builds | — | Implemented · Verified (Vitest, `pnpm start` + browser) |
 
 ## Stack
 
@@ -65,7 +66,38 @@ the service-role or secret key here.** Only the API holds it.
 | `NEXT_PUBLIC_STOREFRONT_URL` | Target of the "View storefront" links | `http://localhost:3000` |
 
 `pnpm build` succeeds without these variables. The pages read them only at runtime in the
-browser and the proxy.
+browser and the proxy. A **production** build, however, writes the origins of
+`NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SUPABASE_URL` into its Content-Security-Policy, so
+set both before `pnpm build` (Vercel does this from the project's environment variables).
+A build without them allows browser requests to this origin only, and sign-in and every
+API call fail.
+
+## Security headers
+
+`next.config.ts` sends the headers built in `src/lib/security-headers.ts` with every route:
+
+| Header | Value | When |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | Always |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Always |
+| `Permissions-Policy` | camera, microphone, geolocation and topics off | Always |
+| `Cross-Origin-Opener-Policy` | `same-origin` | Always |
+| `X-Robots-Tag` | `noindex, nofollow` (the admin is private) | Always |
+| `X-Frame-Options` | `DENY` | Production builds |
+| `Content-Security-Policy` | see below | Production builds |
+
+The policy is `default-src 'self'`, with:
+
+- `connect-src 'self'` plus the API and Supabase origins;
+- `img-src 'self' data: blob: https:` (look images on any HTTPS host, `blob:` upload previews);
+- `font-src 'self'` (fonts self-hosted by `next/font`);
+- `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`.
+
+Scripts and styles allow `'unsafe-inline'` because Partial Prerendering serves static shells
+whose inline bootstrap cannot carry a per-request nonce (Next.js CSP guide, "Without
+Nonces"). `eval` is never allowed. Development (`pnpm dev`) skips the CSP and
+`X-Frame-Options`, so hot reload and same-origin iframe previews keep working.
+Strict-Transport-Security comes from the host (Vercel).
 
 ## Scripts and quality gates
 
@@ -118,6 +150,7 @@ flowchart LR
 | `src/lib/auth/routes.ts` | Pure redirect rules (`redirectFor`, `safeNextPath`, `accessFromClaims`) |
 | `src/lib/api/` | API types, client, error handling, `useAdminApi` hook |
 | `src/lib/*.ts` | Pure helpers: validation, geometry, ordering, formatting, stats, image checks |
+| `src/lib/security-headers.ts` | Response headers and CSP used by `next.config.ts` |
 | `src/components/admin/` | Admin screens and widgets (look canvas, product dialog, crop preview, tables) |
 | `src/components/ui/` | Vendored suiss/ui components (treated as third-party; no file headers) |
 
@@ -170,6 +203,18 @@ Supabase backend. Every test change was reverted afterwards.
 - Layout at 390, 900, 1100 and ~2300 px wide (narrow widths in a same-origin iframe): no
   page-level horizontal overflow.
 
+On 2026-12-28 a production build (`pnpm build && pnpm start`) was checked with the security
+headers on:
+
+- all seven headers were present on `/login`;
+- the login page rendered with no CSP violation;
+- from the page, a request to the configured API origin was allowed;
+- a request to the Supabase origin was not blocked by the CSP (it then failed only because
+  the local stack was off);
+- a request to an unlisted origin was blocked with a `connect-src` violation.
+
+Signed-in screens were not re-run in that build, because the local Supabase stack was off.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -179,6 +224,7 @@ Supabase backend. Every test change was reverted afterwards.
 | "Could not reach the API" toasts | The API is down, `NEXT_PUBLIC_API_URL` is wrong, or the API's `CORS_ORIGINS` lacks `http://localhost:3001` |
 | An upload is rejected | Only PNG, WebP and JPEG up to 10 MB are accepted; the admin checks first, and the API answers 415 or 413 |
 | Storefront still shows old data | It revalidates the catalog every 30 s; reload after that |
+| Production build: sign-in or API calls fail with `connect-src` CSP errors in the console | The API or Supabase URL was missing or different at build time. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SUPABASE_URL`, then rebuild/redeploy |
 
 ## Contributing
 
