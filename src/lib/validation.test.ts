@@ -110,6 +110,11 @@ describe("validateLookForm", () => {
     expect(result.errors.box_y1).toMatch(/greater than the top/);
   });
 
+  it("asks for a size when every size toggle is off", () => {
+    const result = validateLookForm({ ...lookToForm(look), size_range: "" });
+    expect(!result.ok && result.errors.size_range).toBe("Choose at least one size");
+  });
+
   it("trims text and rounds fractions to 4 decimals", () => {
     const result = validateLookForm({ ...lookToForm(look), collab_primary: " Asker ", box_x0: "0.123456" });
     expect(result.ok && result.value.collab_primary).toBe("Asker");
@@ -135,7 +140,7 @@ describe("validateProductForm", () => {
     if (result.ok) return;
     expect(result.errors).toMatchObject({
       price: "Use at most 2 decimals",
-      sizes: "Add at least one size",
+      sizes: "Choose at least one size",
       swatches: "Swatches must be #rrggbb colours",
       crop_zoom: "Choose a zoom from 1 to 6",
       hotspot_x: "Enter a value from 0 to 1",

@@ -3,7 +3,7 @@
 /**
  * @file look-details-form.tsx
  * @description Controlled form for a look's details: collaboration names, season, slug, image
- * (URL or upload, natural size), size range, subject box (set from a new image, detected again
+ * (URL or upload, natural size), size range (size toggles), subject box (set from a new image, detected again
  * on request, or fine-tuned after drawing it on the canvas) and publication. State lives in
  * the editor so the canvas can preview it.
  * @author ChamathDilshanC
@@ -16,12 +16,14 @@ import { ScanSearch } from "lucide-react";
 import { useState } from "react";
 
 import { ImageField, type ImageSize } from "@/components/admin/image-field";
+import { SizesField } from "@/components/admin/size-toggles";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { detectImageSubject } from "@/lib/image";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { formatSizeRange, parseSizeRange, sizeRangeHint } from "@/lib/sizes";
 import { boxToForm, type FieldErrors, type LookForm } from "@/lib/validation";
 
 type Errors = FieldErrors<keyof LookForm>;
@@ -114,11 +116,18 @@ export function LookDetailsForm({
           })
         }
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Text id="image_width" label="Image width (px)" inputMode="numeric" value={form.image_width} error={errors.image_width} onChange={(value) => onChange({ image_width: value })} />
         <Text id="image_height" label="Image height (px)" inputMode="numeric" value={form.image_height} error={errors.image_height} onChange={(value) => onChange({ image_height: value })} />
-        <Text id="size_range" label="Size range" value={form.size_range} error={errors.size_range} onChange={(value) => onChange({ size_range: value })} />
       </div>
+      <SizesField
+        id="look-size-range"
+        label="Size range"
+        sizes={parseSizeRange(form.size_range)}
+        onChange={(sizes) => onChange({ size_range: formatSizeRange(sizes) })}
+        error={errors.size_range}
+        hint={sizeRangeHint(form.size_range)}
+      />
 
       <FieldSet>
         <div className="flex items-start justify-between gap-4">
