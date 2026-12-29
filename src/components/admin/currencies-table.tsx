@@ -9,12 +9,13 @@
  * uses, and the stored rate becomes the fallback.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/currencies
  */
 
 import { useState } from "react";
 
+import { useRefreshMoney } from "@/components/admin/money-provider";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { describeError } from "@/lib/api/client";
 import type { Currency, PublishedRates } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { formatConverted, formatRate, formatRateDate } from "@/lib/format";
+import { BASE_CURRENCY } from "@/lib/money";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useResource } from "@/lib/use-resource";
 import {
@@ -38,8 +40,6 @@ import {
   validateCurrencyForm,
 } from "@/lib/validation";
 
-/** Catalog prices are stored in USD; its rate is fixed. */
-const BASE_CURRENCY = "USD";
 /** Example amount for the preview column. */
 const EXAMPLE_USD = 1240;
 
@@ -172,6 +172,7 @@ function liveRateFor(currency: Currency, live: boolean, published: PublishedRate
  */
 export function CurrenciesTable() {
   const api = useAdminApi();
+  const refreshMoney = useRefreshMoney();
   const currencies = useResource("currencies", () => api.listCurrencies());
   // Both are extras: the table still works when either fails to load.
   const settings = useResource("settings", () => api.getSettings());
@@ -218,9 +219,10 @@ export function CurrenciesTable() {
                       currency={currency}
                       isDefault={currency.code === settings.data?.default_currency}
                       liveRate={liveRateFor(currency, live, published.data)}
-                      onSaved={(updated) =>
-                        currencies.setData((list) => list?.map((item) => (item.code === updated.code ? updated : item)))
-                      }
+                      onSaved={(updated) => {
+                        currencies.setData((list) => list?.map((item) => (item.code === updated.code ? updated : item)));
+                        refreshMoney();
+                      }}
                     />
                   ))
                 : Array.from({ length: 4 }, (_, index) => (

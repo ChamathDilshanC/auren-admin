@@ -4,12 +4,13 @@
  * payment and delivery labels, and the amount the shopper saw in their own currency.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/orders
  */
 
 import type { Currency, OrderStatus, OrderSummary, PaymentMethod } from "@/lib/api/types";
 import { formatConverted } from "@/lib/format";
+import { BASE_CURRENCY } from "@/lib/money";
 
 /** Every status, in the order an order goes through them. */
 export const ORDER_STATUSES: readonly OrderStatus[] = ["new", "packed", "shipped", "delivered", "cancelled"];
@@ -64,17 +65,33 @@ export function paymentLabel(method: PaymentMethod): string {
  * The order total as the shopper saw it, at the rate stored with the order.
  * @param order - The order.
  * @param currencies - The store's currencies, for the symbol and decimals.
- * @returns For example "Rs 412,920.00"; null for a USD order, whose total needs no conversion.
+ * @param shownIn - Code of the currency the admin already shows the order in.
+ * @returns For example "Rs 412,920.00"; null when that currency is already shown.
  */
 export function shopperTotal(
   order: Pick<OrderSummary, "currency_code" | "currency_rate" | "total_usd">,
   currencies: readonly Currency[],
+  shownIn: string | undefined,
 ): string | null {
-  if (order.currency_code === "USD") return null;
+  if (order.currency_code === shownIn) return null;
   const currency = currencies.find((entry) => entry.code === order.currency_code);
   return formatConverted(order.total_usd, {
     symbol: currency?.symbol ?? order.currency_code,
     decimals: currency?.decimals ?? 2,
     rate: order.currency_rate,
   });
+}
+
+/**
+ * Says which rate an order's amounts are shown at.
+ * @param order - The order.
+ * @param shownIn - Code of the currency the admin shows it in; undefined while loading.
+ * @returns For example "Prices are the ones the shopper paid."
+ */
+export function amountsNote(order: Pick<OrderSummary, "currency_code">, shownIn: string | undefined): string {
+  // USD needs no rate, and the shopper's own currency uses the rate stored with the order.
+  const exact = shownIn === undefined || shownIn === BASE_CURRENCY || shownIn === order.currency_code;
+  return exact
+    ? "Prices are the ones the shopper paid."
+    : `Prices are the ones the shopper paid in ${order.currency_code}, converted at today's rate.`;
 }

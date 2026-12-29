@@ -7,16 +7,16 @@
  * data and performs the requests.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-29
  * @module admin/editor
  */
 
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 
+import { useMoney } from "@/components/admin/money-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Product } from "@/lib/api/types";
-import { formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,6 +44,7 @@ export function ProductsPanel({
   onDelete: (product: Product) => void;
   onMove: (index: number, offset: -1 | 1) => void;
 }) {
+  const money = useMoney();
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
@@ -88,7 +89,7 @@ export function ProductsPanel({
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{name}</span>
                     <span className="block text-xs text-muted-foreground tabular-nums">
-                      <span className="text-price">{formatUsd(product.price_usd)}</span> · {product.colour_name} ·{" "}
+                      <span className="text-price">{money.format(product.price_usd)}</span> · {product.colour_name} ·{" "}
                       {product.sizes.join("/")}
                     </span>
                   </span>

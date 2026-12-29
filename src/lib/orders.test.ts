@@ -3,13 +3,13 @@
  * @description Tests the order wording and the amount shown in the shopper's currency.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/orders
  */
 
 import { describe, expect, it } from "vitest";
 
-import { paymentLabel, shopperTotal, statusAction, statusLabel } from "./orders";
+import { amountsNote, paymentLabel, shopperTotal, statusAction, statusLabel } from "./orders";
 
 describe("status wording", () => {
   it("speaks of collecting when the order is a pickup", () => {
@@ -30,11 +30,18 @@ describe("shopperTotal", () => {
 
   it("uses the rate stored with the order, not today's", () => {
     const order = { currency_code: "LKR", currency_rate: 333, total_usd: 100 };
-    expect(shopperTotal(order, [lkr])).toBe("Rs\u00a033,300.00");
+    expect(shopperTotal(order, [lkr], "USD")).toBe("Rs\u00a033,300.00");
   });
 
-  it("falls back to the code when the currency is gone, and skips USD", () => {
-    expect(shopperTotal({ currency_code: "LKR", currency_rate: 333, total_usd: 100 }, [])).toBe("LKR\u00a033,300.00");
-    expect(shopperTotal({ currency_code: "USD", currency_rate: 1, total_usd: 100 }, [lkr])).toBeNull();
+  it("falls back to the code when the currency is gone, and skips the currency already shown", () => {
+    expect(shopperTotal({ currency_code: "LKR", currency_rate: 333, total_usd: 100 }, [], "USD")).toBe("LKR\u00a033,300.00");
+    expect(shopperTotal({ currency_code: "USD", currency_rate: 1, total_usd: 100 }, [lkr], "USD")).toBeNull();
+    expect(shopperTotal({ currency_code: "LKR", currency_rate: 333, total_usd: 100 }, [lkr], "LKR")).toBeNull();
+  });
+
+  it("says when an order is not shown at its own rate", () => {
+    expect(amountsNote({ currency_code: "LKR" }, "LKR")).toBe("Prices are the ones the shopper paid.");
+    expect(amountsNote({ currency_code: "LKR" }, "USD")).toBe("Prices are the ones the shopper paid.");
+    expect(amountsNote({ currency_code: "EUR" }, "LKR")).toMatch(/paid in EUR, converted at today's rate/);
   });
 });

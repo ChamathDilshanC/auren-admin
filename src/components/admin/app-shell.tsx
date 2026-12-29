@@ -3,12 +3,12 @@
 /**
  * @file app-shell.tsx
  * @description The admin frame: a 240 px sidebar (Dashboard, Orders, Stock, Drops, Looks,
- * Currencies, Settings, View storefront, the signed-in admin and Sign out) beside a content
- * column capped at 1200 px. Below 768 px the sidebar becomes a top bar whose nav row scrolls
- * sideways and brings the current page's link into view.
+ * Currencies, Settings, the currency amounts are shown in, View storefront, the signed-in admin
+ * and Sign out) beside a content column capped at 1200 px. Below 768 px the sidebar becomes a
+ * top bar whose nav row scrolls sideways and brings the current page's link into view.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/shell
  */
 
@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useRef } from "react";
 
+import { CurrencyPicker, MoneyProvider } from "@/components/admin/money-provider";
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminApi } from "@/lib/api/use-admin-api";
@@ -95,44 +96,48 @@ function CurrentAdmin() {
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="sticky top-0 z-20 flex flex-col gap-3 border-b border-border bg-card px-4 py-3 md:h-dvh md:gap-6 md:border-r md:border-b-0 md:px-3 md:py-5">
-        <div className="flex items-center justify-between gap-3 md:px-3">
-          <Link href="/" className="text-[13.5px] font-semibold tracking-tight">
-            AUREN <span className="font-normal text-muted-foreground">Admin</span>
-          </Link>
-          <SignOutButton size="sm" className="md:hidden">
-            Sign out
-          </SignOutButton>
-        </div>
-        <nav aria-label="Admin" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] md:mx-0 md:px-0">
-          {/* The active state needs the pathname, which is unknown while prerendering the
-              look editor (a dynamic route); the fallback renders the same links unhighlighted. */}
-          <Suspense fallback={<NavLinks pathname={null} />}>
-            <ActiveNavLinks />
-          </Suspense>
-        </nav>
-        <div className="mt-auto hidden flex-col gap-3 md:flex">
-          <a
-            href={storefrontUrl()}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <ExternalLink className="size-4" aria-hidden="true" />
-            View storefront
-          </a>
-          <div className="flex flex-col gap-2 border-t border-border px-3 pt-4">
-            <CurrentAdmin />
-            <SignOutButton size="sm" variant="outline" className="self-start">
-              Sign out
-            </SignOutButton>
+    <MoneyProvider>
+      <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="sticky top-0 z-20 flex flex-col gap-3 border-b border-border bg-card px-4 py-3 md:h-dvh md:gap-6 md:border-r md:border-b-0 md:px-3 md:py-5">
+          <div className="flex items-center justify-between gap-3 md:px-3">
+            <Link href="/" className="text-[13.5px] font-semibold tracking-tight">
+              AUREN <span className="font-normal text-muted-foreground">Admin</span>
+            </Link>
+            <div className="flex items-center gap-2 md:hidden">
+              <CurrencyPicker />
+              <SignOutButton size="sm">Sign out</SignOutButton>
+            </div>
           </div>
-        </div>
-      </aside>
-      <main className="px-4 py-6 md:px-10 md:py-10">
-        <div className="mx-auto w-full max-w-[1200px]">{children}</div>
-      </main>
-    </div>
+          <nav aria-label="Admin" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] md:mx-0 md:px-0">
+            {/* The active state needs the pathname, which is unknown while prerendering the
+                look editor (a dynamic route); the fallback renders the same links unhighlighted. */}
+            <Suspense fallback={<NavLinks pathname={null} />}>
+              <ActiveNavLinks />
+            </Suspense>
+          </nav>
+          <div className="mt-auto hidden flex-col gap-3 md:flex">
+            <CurrencyPicker showRate className="px-3" />
+            <a
+              href={storefrontUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ExternalLink className="size-4" aria-hidden="true" />
+              View storefront
+            </a>
+            <div className="flex flex-col gap-2 border-t border-border px-3 pt-4">
+              <CurrentAdmin />
+              <SignOutButton size="sm" variant="outline" className="self-start">
+                Sign out
+              </SignOutButton>
+            </div>
+          </div>
+        </aside>
+        <main className="px-4 py-6 md:px-10 md:py-10">
+          <div className="mx-auto w-full max-w-[1200px]">{children}</div>
+        </main>
+      </div>
+    </MoneyProvider>
   );
 }

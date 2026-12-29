@@ -4,7 +4,7 @@
  * parity with the storefront and pre-upload checks.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin
  */
 
@@ -21,8 +21,6 @@ import {
   formatFraction,
   formatRate,
   formatRateDate,
-  formatUsd,
-  formatUsdShort,
   slugify,
 } from "./format";
 import { uploadProblem } from "./image";
@@ -125,20 +123,20 @@ describe("catalogStats", () => {
 });
 
 describe("format", () => {
-  it("shortens amounts for charts only where they are long", () => {
-    expect(formatUsdShort(1240.4)).toBe("$1,240");
-    expect(formatUsdShort(12_400)).toBe("$12.4K");
-  });
-
   it("formats a chart day without shifting it to another time zone", () => {
     expect(formatDay("2026-12-28")).toBe("28 Dec");
   });
 
   it("formats prices like the storefront", () => {
-    expect(formatUsd(1240)).toBe("$1,240.00");
+    expect(formatConverted(1240, { symbol: "$", rate: 1, decimals: 2 })).toBe("$1,240.00");
     expect(formatConverted(1240, { symbol: "¥", rate: 151, decimals: 0 })).toBe("¥187,240");
     expect(formatConverted(1240, { symbol: "£", rate: 0.79, decimals: 2 })).toBe("£979.60");
     expect(formatConverted(1240, { symbol: "Rs", rate: 333, decimals: 2 })).toBe("Rs\u00a0412,920.00");
+  });
+
+  it("puts the minus before the symbol, and none on a rounding error", () => {
+    expect(formatConverted(-5, { symbol: "Rs", rate: 333, decimals: 2 })).toBe("-Rs\u00a01,665.00");
+    expect(formatConverted(45.1 - 45.2 + 0.1, { symbol: "$", rate: 1, decimals: 2 })).toBe("$0.00");
   });
 
   it("formats exchange rates and their dates", () => {
