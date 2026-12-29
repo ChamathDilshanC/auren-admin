@@ -117,7 +117,7 @@ Strict-Transport-Security comes from the host (Vercel).
 | `pnpm build` / `pnpm start` | Production build and server (port 3001) |
 | `pnpm lint` | ESLint (`eslint-config-next`) |
 | `pnpm typecheck` | `next typegen` route types, then `tsc --noEmit` |
-| `pnpm test` | Vitest unit tests (`src/**/*.test.ts`) |
+| `pnpm test` | Vitest unit and component tests (`src/**/*.test.ts`) |
 
 CI (`.github/workflows/ci.yml`) runs lint, type check, tests and build on every pull
 request and on `main`.
@@ -216,7 +216,8 @@ flowchart LR
   1280 px the dialog has three columns (details · swatches and copy · hotspot), so it needs no scrolling
   on screens 720 px tall or more. The ↑ ↓ buttons set the tag order.
 - New looks are created **hidden**. Publish them from the looks list or the Details tab
-  once they have products.
+  once they have products. The **New look** form opens empty every time; if a look cannot be
+  created, what you typed stays.
 
 ## Running the shop
 
@@ -291,6 +292,10 @@ transparent cut-out whose model runs from the top edge to the bottom edge:
   save) round-tripped through the API.
 - Layout at 390, 900, 1100 and ~2300 px wide (narrow widths in a same-origin iframe): no
   page-level horizontal overflow.
+
+The **New look** form reset was verified on 2026-12-29 in Chrome with `pnpm dev`, against the
+local Supabase stack: a look was created with an uploaded image and a hand-written slug, then
+**Looks → New look** opened an empty form that suggested the slug again. The test look was deleted.
 
 Orders, stock, drops and categories were verified on 2026-12-28 in Chrome against the local
 Supabase stack, with sample data that was removed afterwards:

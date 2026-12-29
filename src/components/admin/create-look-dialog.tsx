@@ -5,10 +5,10 @@
  * @description "New look" dialog (suiss/ui Dialog). Collects the essentials, suggests a slug
  * from the collaboration and season until the slug is edited by hand, takes the subject box
  * from the image, offers the size range as size toggles, creates the look hidden (so a
- * half-configured slide never goes live) and opens it in the editor.
+ * half-configured slide never goes live) and opens it in the editor. Opens empty every time.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/looks
  */
 
@@ -88,14 +88,21 @@ export function CreateLookDialog() {
     });
   }
 
+  /**
+   * Closes the dialog and forgets its form. Leaving for the editor does not unmount this page:
+   * Next.js keeps it hidden with its state, so the next look would start from this one's values.
+   */
+  function close() {
+    setOpen(false);
+    setForm(emptyForm());
+    setErrors({});
+    setSlugEdited(false);
+  }
+
   function onOpenChange(next: boolean) {
     if (pending) return;
-    setOpen(next);
-    if (!next) {
-      setForm(emptyForm());
-      setErrors({});
-      setSlugEdited(false);
-    }
+    if (next) setOpen(true);
+    else close();
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +122,7 @@ export function CreateLookDialog() {
     try {
       const look = await api.createLook(result.value);
       notifySuccess("Look created", "It is hidden until you publish it.");
-      setOpen(false);
+      close();
       router.push(`/looks/${look.id}`);
     } catch (error) {
       notifyError("Could not create the look", error);
