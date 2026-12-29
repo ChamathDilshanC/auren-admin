@@ -2,19 +2,22 @@
 
 /**
  * @file dashboard.tsx
- * @description Dashboard: look, publication and product counts, the average product price,
- * quick links, and an overview of every look in storefront order.
+ * @description Dashboard: the last 30 days of sales, what needs doing (orders to pack, sizes
+ * running out), look, publication and product counts, quick links, and an overview of every look
+ * in storefront order.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/dashboard
  */
 
-import { ChevronRight, Coins, ExternalLink, Images, Settings } from "lucide-react";
+import { Boxes, ChevronRight, ExternalLink, Images, Settings, ShoppingBag, Timer } from "lucide-react";
 import Link from "next/link";
 
+import { SalesChart } from "@/components/admin/charts";
 import { LookThumb } from "@/components/admin/look-thumb";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
+import { Stat } from "@/components/admin/stat";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,27 +26,49 @@ import { useAdminApi } from "@/lib/api/use-admin-api";
 import { storefrontUrl } from "@/lib/env";
 import { collabName, countLabel, formatUsd } from "@/lib/format";
 import { catalogStats } from "@/lib/stats";
+import { stockTotals } from "@/lib/stock";
 import { useResource } from "@/lib/use-resource";
 
-function Stat({ label, value, hint }: { label: string; value: string | undefined; hint?: string }) {
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-3xl font-light tracking-tight tabular-nums">
-          {value ?? <Skeleton className="h-9 w-16" />}
-        </CardTitle>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      </CardHeader>
-    </Card>
-  );
-}
+const SALES_DAYS = 30;
 
 const QUICK_LINKS = [
+  { href: "/orders", label: "Orders", description: "Pack, send and look up orders", icon: ShoppingBag },
+  { href: "/stock", label: "Stock", description: "Receive deliveries, see what runs low", icon: Boxes },
+  { href: "/drops", label: "Drops", description: "Release products at a set time", icon: Timer },
   { href: "/looks", label: "Manage looks", description: "Create, order and publish slides", icon: Images },
-  { href: "/currencies", label: "Currencies", description: "Symbols, rates and decimals", icon: Coins },
   { href: "/settings", label: "Store settings", description: "Name and shipping rules", icon: Settings },
 ] as const;
+
+/** Sales and open work. Loads on its own, so a failure here leaves the catalog figures usable. */
+function StoreActivity() {
+  const api = useAdminApi();
+  const activity = useResource("dashboard-activity", async () => {
+    const [sales, waiting, stock] = await Promise.all([
+      api.salesStats(SALES_DAYS),
+      api.listOrders({ status: "new", limit: 1, offset: 0 }),
+      api.stock(),
+    ]);
+    return { sales, waiting: waiting.total, stock: stockTotals(stock) };
+  });
+  const data = activity.data;
+
+  if (activity.error && !data) return <LoadError message={describeError(activity.error)} onRetry={activity.reload} />;
+  return (
+    <section aria-label="Sales and stock" className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Revenue" value={data && formatUsd(data.sales.revenue_usd)} hint={`Last ${SALES_DAYS} days`} />
+        <Stat label="Orders" value={data && String(data.sales.orders)} hint={`Last ${SALES_DAYS} days`} />
+        <Stat label="Orders to pack" value={data && String(data.waiting)} hint="Status: new" />
+        <Stat
+          label="Sizes running out"
+          value={data && String(data.stock.lowSizes + data.stock.soldOutSizes)}
+          hint={data && `${data.stock.soldOutSizes} sold out, ${data.stock.lowSizes} low`}
+        />
+      </div>
+      <SalesChart days={data?.sales.days} />
+    </section>
+  );
+}
 
 /**
  * The dashboard page body.
@@ -56,11 +81,12 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description="What the storefront shows right now." />
+      <PageHeader title="Dashboard" description="How the store is doing, and what the storefront shows right now." />
       {looks.error ? (
         <LoadError message={describeError(looks.error)} onRetry={looks.reload} />
       ) : (
         <div className="flex flex-col gap-8">
+          <StoreActivity />
           <section aria-label="Catalog figures" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="Looks" value={stats ? String(stats.looks) : undefined} />
             <Stat

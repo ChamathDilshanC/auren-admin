@@ -4,7 +4,7 @@
  *   components use (light theme only), and sets Inter Tight as the only typeface.
  * Author: ChamathDilshanC
  * Created: 2026-12-25
- * Last Modified: 2026-12-25
+ * Last Modified: 2026-12-28
  */
 
 @import "tailwindcss";
@@ -37,6 +37,9 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-price: var(--price);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-warning: var(--warning);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -67,6 +70,12 @@
   /* Accent blue: prices and focus rings (design system §3.2). */
   --ring: #1747e6;
   --price: #1747e6;
+  /* Chart series on white cards, checked for colour-blind separation. Orange is under 3:1 on
+     white, so every chart also has a table view. */
+  --chart-1: #1747e6;
+  --chart-2: #f47230;
+  /* Low-stock text and icons (5.2:1 on white). */
+  --warning: #a15c00;
   --radius: 0.625rem;
 }
 

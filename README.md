@@ -1,12 +1,13 @@
 # auren-admin
 
 The AUREN **admin panel**. It controls every look, garment, hotspot, price, currency and
-store setting that the lookbook storefront shows. Admins sign in with Supabase Auth.
-Every change goes through the AUREN API with the admin's access token, and the storefront
-shows it on its next catalog revalidation (≤ 30 s).
+store setting that the lookbook storefront shows, and it runs the shop behind it: orders,
+stock and timed drops. Admins sign in with Supabase Auth. Every change goes through the AUREN
+API with the admin's access token. The API then refreshes the storefront, so the change shows on
+its next page load (or within its time-based refresh if that call is not configured or fails).
 
 Part of the [AUREN platform](https://github.com/ChamathDilshanC/auren), mounted at
-`apps/admin`. The parent repository holds the requirements (`docs/PRD.md` FR-030–FR-037),
+`apps/admin`. The parent repository holds the requirements (`docs/PRD.md`),
 the architecture (`docs/ARCHITECTURE.md`), the design system (`docs/DESIGN_SYSTEM.md`) and
 the API contract (`docs/API_SPEC.md`).
 
@@ -15,7 +16,7 @@ the API contract (`docs/API_SPEC.md`).
 | Capability | PRD | Status |
 |---|---|---|
 | Email/password sign-in; signed-out users go to `/login?next=…`; non-admins see "Not authorised" | FR-030 | Implemented · Verified (browser, Vitest) |
-| Dashboard: looks, published looks, products, average price; quick links; looks in storefront order | FR-031 | Implemented · Verified (browser) |
+| Dashboard: 30 days of sales, orders to pack, sizes running out; looks, products and average price; quick links; looks in storefront order | FR-031 | Implemented · Verified (browser) |
 | Looks list: thumbnail, collab, season, product count, publish toggle, move up/down, create dialog, delete confirmation | FR-032 | Implemented · Verified (browser) |
 | Look editor: details form, image by upload or URL (natural size measured, subject box detected from the image), subject box redetected on request or drawn on the image with numeric fine-tuning, unsaved-changes bar | FR-033 | Implemented · Verified (browser) |
 | Products: hotspot placed by clicking or dragging on the image (or on the whole look inside the product dialog, with the quick-view region outlined), tag side, swatches, sizes, crop zoom with live quick-view and bag previews, ordering, delete confirmation | FR-034 | Implemented · Verified (browser) |
@@ -25,13 +26,18 @@ the API contract (`docs/API_SPEC.md`).
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
 | Settings: default currency (active currencies only) and the live-exchange-rates switch | FR-036 | Implemented · Verified (Vitest); browser check pending |
 | Toasts for every save; suiss/ui confirmation dialogs for deletes; inline validation that mirrors the API rules | FR-037 | Implemented · Verified (browser, Vitest) |
+| Product category that decides the sizes on offer: letters, EU shoe sizes with UK, US and foot length on hover, or "One size" | FR-034 | Implemented · Verified (browser, Vitest) |
+| Orders: sales figures and charts for 7, 30 or 90 days; list with status filter, search and paging; order detail with cost, profit, history, next status and cancel | FR-040 | Implemented · Verified (browser, Vitest) |
+| Stock: levels per size, low and sold-out markers, receive and write-off dialogs, first-in first-out queue, movement history, charts | FR-041 | Implemented · Verified (browser, Vitest) |
+| Drops: create, edit and delete timed releases with a window, a limit per order and a product list | FR-042 | Implemented · Verified (browser, Vitest) |
 | Security headers on every route; `noindex`; CSP limited to this origin, the API and Supabase in production builds | — | Implemented · Verified (Vitest, `pnpm start` + browser) |
 
 ## Stack
 
 Next.js 16 (App Router, Cache Components, `proxy.ts`, Turbopack) · React 19 · TypeScript
 (`strict`) · Tailwind CSS v4 · [suiss/ui](https://suiss.app/ui) components on Base UI,
-vendored in `src/components/ui/` · `@supabase/ssr` and `@supabase/supabase-js` (pinned) ·
+vendored in `src/components/ui/`, its chart on [Recharts](https://recharts.org) ·
+`@supabase/ssr` and `@supabase/supabase-js` (pinned) ·
 `lucide-react` icons · Vitest + jsdom.
 
 ## Prerequisites
@@ -54,7 +60,8 @@ pnpm dev                     # http://localhost:3001
 ```
 
 Sign in at `/login` with the admin account. The storefront (`apps/storefront`, port 3000)
-picks up published changes within about 30 seconds.
+shows published changes on its next page load if the API's refresh call is configured
+(`STOREFRONT_REVALIDATE_*`), and after its time-based refresh otherwise.
 
 ## Environment
 
@@ -151,6 +158,17 @@ flowchart LR
   product's list into toggles: the standard letter sizes XS–XXL plus any stored label outside
   them, which is kept so editing never drops a size. Pressed sizes are stored smallest first.
   `SizeToggles` renders them with the vendored suiss/ui toggle group.
+  A product's choices come from its category through the API's `GET /v1/size-guide`, so the
+  sizes are defined once, in the API. Changing the category keeps the sizes both share and
+  otherwise starts with a usual set (letters mean nothing for shoes).
+- **Charts.** `src/components/admin/charts.tsx` builds every chart on the vendored suiss/ui
+  chart. Each card can switch to a table of the same numbers, so no value depends on colour or
+  hovering. Days break at midnight in the admin's time zone. While another period loads, the
+  previous one stays on screen, dimmed.
+- **Orders, stock and drops.** The rules live in the API; `src/lib/orders.ts`, `stock.ts` and
+  `drops.ts` (pure, tested) hold wording, levels, totals and form validation. A status change
+  sends the status on screen, so if someone else moved the order first the API refuses it and
+  the page reloads the order.
 - **Product codes.** `src/lib/product-code.ts` (pure, tested) suggests a new product's code.
   A code names a look's collection and is shared by its products ("AK 07"), so a new product
   takes its look's code. A look's first product gets the initials of the two collaboration
@@ -162,13 +180,13 @@ flowchart LR
 | Path | Responsibility |
 |---|---|
 | `src/app/login`, `src/app/not-authorised` | Public auth screens |
-| `src/app/(admin)/` | Signed-in routes inside the app shell: `/`, `/looks`, `/looks/[id]`, `/currencies`, `/settings` |
+| `src/app/(admin)/` | Signed-in routes inside the app shell: `/`, `/orders`, `/orders/[id]`, `/stock`, `/stock/[id]`, `/drops`, `/looks`, `/looks/[id]`, `/currencies`, `/settings` |
 | `src/proxy.ts`, `src/lib/supabase/` | Session refresh and route protection; browser Supabase client |
 | `src/lib/auth/routes.ts` | Pure redirect rules (`redirectFor`, `safeNextPath`, `accessFromClaims`) |
 | `src/lib/api/` | API types, client, error handling, `useAdminApi` hook |
-| `src/lib/*.ts` | Pure helpers: validation, geometry, subject detection, ordering, formatting, stats, crop math; image checks and decoding |
+| `src/lib/*.ts` | Pure helpers: validation, sizes, orders, stock, drops, geometry, subject detection, ordering, formatting, stats, crop math; image checks and decoding; small hooks (`use-resource`, `use-debounced`, `use-now`) |
 | `src/lib/security-headers.ts` | Response headers and CSP used by `next.config.ts` |
-| `src/components/admin/` | Admin screens and widgets (look canvas, product dialog, hotspot picker, crop preview, tables) |
+| `src/components/admin/` | Admin screens and widgets (charts, orders, stock, drops, look canvas, product dialog, hotspot picker, crop preview, tables) |
 | `src/components/ui/` | Vendored suiss/ui components (treated as third-party; no file headers) |
 
 ## Using the look editor
@@ -200,6 +218,23 @@ flowchart LR
 - New looks are created **hidden**. Publish them from the looks list or the Details tab
   once they have products.
 
+## Running the shop
+
+- **Start tracking stock.** A product can always be ordered until you receive its first
+  delivery (**Stock → Receive**). From then on it sells what is on hand, and sizes without units
+  show as sold out, so enter every size you have in that first delivery.
+- **First in, first out.** Each delivery joins the queue with its unit cost. Orders and
+  write-offs take the oldest units first. Give an older delivery its real arrival time, and it
+  takes its place in the queue. A size counts as low at 3 units or fewer.
+- **Orders.** New → packed → shipped → delivered; a pickup goes from ready to collected.
+  Cancelling returns the units to the lots they came from and cannot be undone. Customers are not
+  notified: the store sends no email.
+- **Profit** covers only lines whose cost is known, that is, units sold while the product's
+  stock was tracked. The figure says how much revenue it covers.
+- **Drops.** Products in a drop stay visible, but can be ordered only while it is open. A
+  product belongs to one drop at a time. Deleting a drop puts its products on sale at once;
+  unpublish a product to keep it off sale.
+
 ## Accessibility and responsive behaviour
 
 - Every control is reachable by keyboard and has a visible focus ring. Icon-only buttons
@@ -209,7 +244,9 @@ flowchart LR
 - Invalid fields are marked `aria-invalid`, and their messages are announced (`role="alert"`).
 - Muted text uses `#6f6f6f` (instead of the storefront's `#8b8b8b`) for AA contrast on
   the light admin surfaces.
-- The sidebar becomes a top bar below 768 px. Below 640 px the nav drops its icons, and the
+- Order status, low stock and sold-out sizes always carry an icon and a word, never colour alone.
+- The sidebar becomes a top bar below 768 px, with a nav row that scrolls sideways and brings
+  the current page into view. Below 640 px the nav drops its icons, and the
   looks table drops the order number and edit button (the look name opens the editor) so
   rows fit. The currencies grid scrolls sideways inside its card on phones.
 - Reduced motion collapses dialog and toast animations.
@@ -255,6 +292,18 @@ transparent cut-out whose model runs from the top edge to the bottom edge:
 - Layout at 390, 900, 1100 and ~2300 px wide (narrow widths in a same-origin iframe): no
   page-level horizontal overflow.
 
+Orders, stock, drops and categories were verified on 2026-12-28 in Chrome against the local
+Supabase stack, with sample data that was removed afterwards:
+
+- Receiving 5 units of size 42 raised the level, the value and the queue, and the older lot was
+  marked "Sells next". The empty form named what was missing. A write-off needed its reason.
+- An order was packed with a note and then cancelled. Its unit went back to its lot, and the
+  revenue and order figures dropped by that order. Search by email found the customer's orders.
+- Footwear offered EU 36–47. Switching to Accessories chose "One size", which the letters turned
+  off and back on; switching to Tops chose S–XL.
+- Chart tooltips and table views showed the same numbers. No page scrolled sideways at 390 and
+  820 px.
+
 On 2026-12-28 a production build (`pnpm build && pnpm start`) was checked with the security
 headers on:
 
@@ -291,7 +340,9 @@ in a browser, because signing in needs the local Supabase stack, which was off
 | Signed in but sent to "Not authorised" | The user lacks `app_metadata.role = "admin"`; run `scripts/create-admin-user.mjs`, then sign in again (the role is read from a fresh token) |
 | "Could not reach the API" toasts | The API is down, `NEXT_PUBLIC_API_URL` is wrong, or the API's `CORS_ORIGINS` lacks `http://localhost:3001` |
 | An upload is rejected | Only PNG, WebP and JPEG up to 10 MB are accepted; the admin checks first, and the API answers 415 or 413 |
-| Storefront still shows old data | It revalidates the catalog every 30 s; reload after that |
+| Storefront still shows old data | Reload once more: the time-based refresh serves the old copy while it fetches the new one. For changes on the next load, set the API's `STOREFRONT_REVALIDATE_*` and the storefront's `REVALIDATE_SECRET` (parent `docs/DEPLOYMENT.md`) |
+| Orders, Stock or Drops cannot load, or a look says it cannot load the size guide | The API is older than this admin, or the database lacks the 20261228 migrations. Apply the migrations, then deploy the API, then the admin |
+| A product sells out although there is stock | Its first delivery left sizes empty. Receive the missing sizes |
 | "Live …" rates do not appear on the Currencies page | Live rates are off in Settings, the API could not reach the rate feed (it then serves the stored rates), or the currency is inactive or missing from the feed |
 | Saving the default currency or the live-rates switch fails after an upgrade (other settings save) | The database lacks the `default_currency` / `live_exchange_rates` columns. Apply the parent migration first. The form sends only changed fields, so other settings keep saving |
 | Production build: sign-in or API calls fail with `connect-src` CSP errors in the console | The API or Supabase URL was missing or different at build time. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SUPABASE_URL`, then rebuild/redeploy |

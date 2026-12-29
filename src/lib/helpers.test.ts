@@ -17,10 +17,12 @@ import {
   collabName,
   countLabel,
   formatConverted,
+  formatDay,
   formatFraction,
   formatRate,
   formatRateDate,
   formatUsd,
+  formatUsdShort,
   slugify,
 } from "./format";
 import { uploadProblem } from "./image";
@@ -32,8 +34,11 @@ function makeProduct(id: string, price: number, published = true): Product {
     id,
     look_id: "l",
     sort_order: 0,
+    track_stock: false,
+    drop_id: null,
     code: "C",
     title: id,
+    category: "tops",
     price_usd: price,
     hotspot_x: 0.5,
     hotspot_y: 0.5,
@@ -120,6 +125,15 @@ describe("catalogStats", () => {
 });
 
 describe("format", () => {
+  it("shortens amounts for charts only where they are long", () => {
+    expect(formatUsdShort(1240.4)).toBe("$1,240");
+    expect(formatUsdShort(12_400)).toBe("$12.4K");
+  });
+
+  it("formats a chart day without shifting it to another time zone", () => {
+    expect(formatDay("2026-12-28")).toBe("28 Dec");
+  });
+
   it("formats prices like the storefront", () => {
     expect(formatUsd(1240)).toBe("$1,240.00");
     expect(formatConverted(1240, { symbol: "¥", rate: 151, decimals: 0 })).toBe("¥187,240");

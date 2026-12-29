@@ -15,13 +15,26 @@ import type {
   AdminMe,
   Currency,
   CurrencyPatch,
+  Drop,
+  DropInput,
   Look,
   LookInput,
   LookPatch,
+  OrderDetail,
+  OrderPage,
+  OrderQuery,
+  OrderStatusChange,
   Product,
   ProductInput,
   ProductPatch,
+  ProductStockDetail,
   PublishedRates,
+  SalesStats,
+  SizeGuide,
+  StockActivityDay,
+  StockOverview,
+  StockReceipt,
+  StockWriteOff,
   StoreSettings,
   StoreSettingsPatch,
   UploadResult,
@@ -75,12 +88,36 @@ export interface AdminApi {
   getSettings(): Promise<StoreSettings>;
   updateSettings(patch: StoreSettingsPatch): Promise<StoreSettings>;
   uploadImage(file: File): Promise<UploadResult>;
+  /** Sizes per category and the footwear chart. */
+  sizeGuide(): Promise<SizeGuide>;
+  listOrders(query: OrderQuery): Promise<OrderPage>;
+  getOrder(id: string): Promise<OrderDetail>;
+  changeOrderStatus(id: string, body: OrderStatusChange): Promise<OrderDetail>;
+  /** Sales of the last `days` calendar days in the browser's time zone. */
+  salesStats(days: number): Promise<SalesStats>;
+  stock(): Promise<StockOverview>;
+  /** Units in and out of the last `days` calendar days in the browser's time zone. */
+  stockActivity(days: number): Promise<StockActivityDay[]>;
+  productStock(productId: string): Promise<ProductStockDetail>;
+  receiveStock(productId: string, body: StockReceipt): Promise<ProductStockDetail>;
+  writeOffStock(productId: string, body: StockWriteOff): Promise<ProductStockDetail>;
+  listDrops(): Promise<Drop[]>;
+  createDrop(body: DropInput): Promise<Drop>;
+  replaceDrop(id: string, body: DropInput): Promise<Drop>;
+  deleteDrop(id: string): Promise<void>;
 }
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   json?: unknown;
   form?: FormData;
+}
+
+/** Query for the per-day endpoints, so days break at the admin's midnight, not at UTC's. */
+function dayQuery(days: number): string {
+  // getTimezoneOffset() counts minutes behind UTC; the API expects minutes ahead.
+  const offset = -new Date().getTimezoneOffset();
+  return new URLSearchParams({ days: String(days), utc_offset_minutes: String(offset) }).toString();
 }
 
 async function parseError(response: Response): Promise<ApiError> {
@@ -183,6 +220,28 @@ export function createAdminApi(options: AdminApiOptions): AdminApi {
       form.append("file", file);
       return request("/v1/admin/uploads", { method: "POST", form });
     },
+    sizeGuide: () => request("/v1/size-guide"),
+    listOrders: ({ status, search, limit, offset }) => {
+      const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+      if (status) query.set("status", status);
+      if (search) query.set("search", search);
+      return request(`/v1/admin/orders?${query}`);
+    },
+    getOrder: (orderId) => request(`/v1/admin/orders/${id(orderId)}`),
+    changeOrderStatus: (orderId, body) =>
+      request(`/v1/admin/orders/${id(orderId)}/status`, { method: "POST", json: body }),
+    salesStats: (days) => request(`/v1/admin/orders/stats?${dayQuery(days)}`),
+    stock: () => request("/v1/admin/stock"),
+    stockActivity: (days) => request(`/v1/admin/stock/activity?${dayQuery(days)}`),
+    productStock: (productId) => request(`/v1/admin/stock/${id(productId)}`),
+    receiveStock: (productId, body) =>
+      request(`/v1/admin/stock/${id(productId)}/receipts`, { method: "POST", json: body }),
+    writeOffStock: (productId, body) =>
+      request(`/v1/admin/stock/${id(productId)}/write-offs`, { method: "POST", json: body }),
+    listDrops: () => request("/v1/admin/drops"),
+    createDrop: (body) => request("/v1/admin/drops", { method: "POST", json: body }),
+    replaceDrop: (dropId, body) => request(`/v1/admin/drops/${id(dropId)}`, { method: "PUT", json: body }),
+    deleteDrop: (dropId) => request(`/v1/admin/drops/${id(dropId)}`, { method: "DELETE" }),
   };
 }
 

@@ -2,19 +2,20 @@
 
 /**
  * @file app-shell.tsx
- * @description The admin frame: a 240 px sidebar (Dashboard, Looks, Currencies, Settings,
- * View storefront, the signed-in admin and Sign out) beside a content column capped at
- * 1200 px. Below 768 px the sidebar becomes a top bar with a scrollable nav row.
+ * @description The admin frame: a 240 px sidebar (Dashboard, Orders, Stock, Drops, Looks,
+ * Currencies, Settings, View storefront, the signed-in admin and Sign out) beside a content
+ * column capped at 1200 px. Below 768 px the sidebar becomes a top bar whose nav row scrolls
+ * sideways and brings the current page's link into view.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-25
+ * @lastModified 2026-12-28
  * @module admin/shell
  */
 
-import { Coins, ExternalLink, Images, LayoutDashboard, Settings } from "lucide-react";
+import { Boxes, Coins, ExternalLink, Images, LayoutDashboard, Settings, ShoppingBag, Timer } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, Suspense } from "react";
+import { type ReactNode, Suspense, useEffect, useRef } from "react";
 
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +26,9 @@ import { useResource } from "@/lib/use-resource";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/stock", label: "Stock", icon: Boxes },
+  { href: "/drops", label: "Drops", icon: Timer },
   { href: "/looks", label: "Looks", icon: Images },
   { href: "/currencies", label: "Currencies", icon: Coins },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -36,8 +40,15 @@ function isActive(pathname: string | null, href: string): boolean {
 }
 
 function NavLinks({ pathname }: { pathname: string | null }) {
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    // Phones: the row is wider than the screen, so the current link may start out of sight.
+    list.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
+
   return (
-    <ul className="flex gap-1 md:flex-col">
+    <ul ref={list} className="flex w-max gap-1 md:w-auto md:flex-col">
       {NAV.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
@@ -50,7 +61,7 @@ function NavLinks({ pathname }: { pathname: string | null }) {
                 active && "bg-accent font-medium text-foreground",
               )}
             >
-              {/* Icons are dropped on phones so the four links fit the top bar without scrolling. */}
+              {/* Icons are dropped on phones so more links fit before the row scrolls. */}
               <Icon className="size-4 max-sm:hidden" aria-hidden="true" />
               {label}
             </Link>
