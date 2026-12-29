@@ -9,7 +9,7 @@
  * Validates before submitting and shows the API's message if the save is rejected.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/editor
  */
 
@@ -17,6 +17,7 @@ import { type FormEvent, useState } from "react";
 
 import { CropPreview } from "@/components/admin/crop-preview";
 import { HotspotPicker } from "@/components/admin/hotspot-picker";
+import { useMoney } from "@/components/admin/money-provider";
 import { SizesField } from "@/components/admin/size-toggles";
 import { SwatchEditor } from "@/components/admin/swatch-editor";
 import { Button } from "@/components/ui/button";
@@ -135,6 +136,7 @@ export function ProductDialog({
   onSaved: (product: Product) => void;
 }) {
   const api = useAdminApi();
+  const money = useMoney();
   const [form, setForm] = useState<ProductForm | null>(target?.initial ?? null);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
@@ -210,7 +212,7 @@ export function ProductDialog({
               <TextField id="product-title" label="Title" placeholder="Tech Trench" value={current.title} error={errors.title} onChange={(value) => set("title", value)} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField id="product-price" label="Price (USD)" inputMode="decimal" placeholder="1240.00" value={current.price} error={errors.price} onChange={(value) => set("price", value)} />
+              <TextField id="product-price" label="Price (USD)" inputMode="decimal" placeholder="1240.00" value={current.price} error={errors.price} description={money.hint(current.price)} onChange={(value) => set("price", value)} />
               <Field>
                 <FieldLabel htmlFor="product-tag-side">Tag side</FieldLabel>
                 <NativeSelect

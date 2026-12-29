@@ -7,7 +7,7 @@
  * in storefront order.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/dashboard
  */
 
@@ -16,6 +16,7 @@ import Link from "next/link";
 
 import { SalesChart } from "@/components/admin/charts";
 import { LookThumb } from "@/components/admin/look-thumb";
+import { useMoney } from "@/components/admin/money-provider";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { Stat } from "@/components/admin/stat";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/api/client";
 import { useAdminApi } from "@/lib/api/use-admin-api";
 import { storefrontUrl } from "@/lib/env";
-import { collabName, countLabel, formatUsd } from "@/lib/format";
+import { collabName, countLabel } from "@/lib/format";
 import { catalogStats } from "@/lib/stats";
 import { stockTotals } from "@/lib/stock";
 import { useResource } from "@/lib/use-resource";
@@ -42,6 +43,7 @@ const QUICK_LINKS = [
 /** Sales and open work. Loads on its own, so a failure here leaves the catalog figures usable. */
 function StoreActivity() {
   const api = useAdminApi();
+  const money = useMoney();
   const activity = useResource("dashboard-activity", async () => {
     const [sales, waiting, stock] = await Promise.all([
       api.salesStats(SALES_DAYS),
@@ -56,7 +58,7 @@ function StoreActivity() {
   return (
     <section aria-label="Sales and stock" className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Revenue" value={data && formatUsd(data.sales.revenue_usd)} hint={`Last ${SALES_DAYS} days`} />
+        <Stat label="Revenue" value={data && money.figure(data.sales.revenue_usd)} hint={`Last ${SALES_DAYS} days`} />
         <Stat label="Orders" value={data && String(data.sales.orders)} hint={`Last ${SALES_DAYS} days`} />
         <Stat label="Orders to pack" value={data && String(data.waiting)} hint="Status: new" />
         <Stat
@@ -76,6 +78,7 @@ function StoreActivity() {
  */
 export function Dashboard() {
   const api = useAdminApi();
+  const money = useMoney();
   const looks = useResource("looks", () => api.listLooks());
   const stats = looks.data ? catalogStats(looks.data) : null;
 
@@ -101,8 +104,8 @@ export function Dashboard() {
             />
             <Stat
               label="Average price"
-              value={stats ? (stats.averagePriceUsd === null ? "—" : formatUsd(stats.averagePriceUsd)) : undefined}
-              hint="USD, across all products"
+              value={stats ? (stats.averagePriceUsd === null ? "—" : money.figure(stats.averagePriceUsd)) : undefined}
+              hint="Across all products"
             />
           </section>
 

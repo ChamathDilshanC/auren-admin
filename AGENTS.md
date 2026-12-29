@@ -51,8 +51,10 @@ Rules:
 - Client validation in `validation.ts` mirrors the API's schema limits. When the API
   changes a rule, change both, plus `docs/API_SPEC.md` in the parent.
 - `src/lib/crop.ts` must stay identical in behaviour to the storefront's crop math.
-- Prices are stored in USD. Only the currencies screen edits rates; an order shows the
-  shopper's total at the rate stored with it.
+- Prices are stored and entered in USD. Only the currencies screen edits rates.
+- Show every amount through `useMoney()` (`money-provider.tsx`), never with a fixed symbol. Use
+  `formatOrder` for an order's amounts: in the shopper's currency it applies the rate stored with
+  the order. After saving a currency or the store settings, call `useRefreshMoney()`.
 - Sizes per category come from the API's size guide. Never list them here.
 - Charts go in `charts.tsx`, inside `ChartCard`, with a table of the same numbers. Use the
   `--chart-*` tokens and one axis; never mark a state by colour alone.

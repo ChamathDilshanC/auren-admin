@@ -7,12 +7,13 @@
  * currency a first-time visitor sees and whether the storefront uses live exchange rates.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/settings
  */
 
 import { type FormEvent, useState } from "react";
 
+import { useMoney, useRefreshMoney } from "@/components/admin/money-provider";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,10 +45,14 @@ interface SettingsEditorProps {
 
 function SettingsEditor({ initial, currencies }: SettingsEditorProps) {
   const api = useAdminApi();
+  const money = useMoney();
+  const refreshMoney = useRefreshMoney();
   const [stored, setStored] = useState(initial);
   const [form, setForm] = useState<Form>(() => settingsToForm(initial));
   const [errors, setErrors] = useState<FieldErrors<keyof Form>>({});
   const [pending, setPending] = useState(false);
+  const thresholdHint = money.hint(form.free_shipping_threshold_usd);
+  const feeHint = money.hint(form.shipping_fee_usd);
   const baseline = settingsToForm(stored);
   const dirty = (Object.keys(form) as (keyof Form)[]).some((key) => form[key] !== baseline[key]);
   const active = currencies.filter((currency) => currency.is_active);
@@ -76,6 +81,7 @@ function SettingsEditor({ initial, currencies }: SettingsEditorProps) {
       const updated = await api.updateSettings(settingsPatch(result.value, stored));
       setStored(updated);
       setForm(settingsToForm(updated));
+      refreshMoney();
       notifySuccess("Settings saved", "The storefront picks them up within about 30 seconds.");
     } catch (error) {
       notifyError("Could not save the settings", error);
@@ -104,7 +110,11 @@ function SettingsEditor({ initial, currencies }: SettingsEditorProps) {
                   onChange={(event) => set("free_shipping_threshold_usd", event.target.value)}
                   aria-invalid={Boolean(errors.free_shipping_threshold_usd) || undefined}
                 />
-                <FieldError>{errors.free_shipping_threshold_usd}</FieldError>
+                {errors.free_shipping_threshold_usd ? (
+                  <FieldError>{errors.free_shipping_threshold_usd}</FieldError>
+                ) : thresholdHint ? (
+                  <FieldDescription>{thresholdHint}</FieldDescription>
+                ) : null}
               </Field>
               <Field>
                 <FieldLabel htmlFor="shipping-fee">Flat shipping fee (USD)</FieldLabel>
@@ -115,7 +125,11 @@ function SettingsEditor({ initial, currencies }: SettingsEditorProps) {
                   onChange={(event) => set("shipping_fee_usd", event.target.value)}
                   aria-invalid={Boolean(errors.shipping_fee_usd) || undefined}
                 />
-                <FieldError>{errors.shipping_fee_usd}</FieldError>
+                {errors.shipping_fee_usd ? (
+                  <FieldError>{errors.shipping_fee_usd}</FieldError>
+                ) : feeHint ? (
+                  <FieldDescription>{feeHint}</FieldDescription>
+                ) : null}
               </Field>
             </div>
             <Field>
@@ -142,8 +156,8 @@ function SettingsEditor({ initial, currencies }: SettingsEditorProps) {
                 <FieldError>{errors.default_currency}</FieldError>
               ) : (
                 <FieldDescription>
-                  What a first-time visitor sees. Shoppers can still switch, and their choice is remembered. Only
-                  active currencies can be the default.
+                  What a first-time visitor sees, and what this admin shows amounts in. Both can switch, and their
+                  choice is remembered. Only active currencies can be the default.
                 </FieldDescription>
               )}
             </Field>

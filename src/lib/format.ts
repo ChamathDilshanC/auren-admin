@@ -4,23 +4,23 @@
  * times, collaboration names, fractions and slugs.
  * @author ChamathDilshanC
  * @created 2026-12-25
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin
  */
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
-/**
- * Formats a USD amount.
- * @param value - Amount in US dollars.
- * @returns For example "$1,240.00".
- */
-export function formatUsd(value: number): string {
-  return usd.format(value);
-}
-
 /** A symbol that ends in a letter ("Rs", "kr") is set apart from the digits, as on the storefront. */
 const LETTER_END = /\p{L}$/u;
+
+/**
+ * Puts a currency symbol before formatted digits.
+ * @param symbol - The currency's symbol.
+ * @param digits - The formatted amount, without a sign.
+ * @param negative - Whether the amount is below zero.
+ * @returns For example "$1,240", "Rs\u00a01,240" or "-Rs\u00a01,240".
+ */
+export function withSymbol(symbol: string, digits: string, negative = false): string {
+  return `${negative ? "-" : ""}${symbol}${LETTER_END.test(symbol) ? "\u00a0" : ""}${digits}`;
+}
 
 /**
  * Formats an amount converted into a display currency, as the storefront shows it.
@@ -33,12 +33,13 @@ export function formatConverted(
   currency: { symbol: string; rate: number; decimals: number },
 ): string {
   const decimals = Math.max(0, Math.min(4, Math.trunc(currency.decimals)));
-  const amount = (usdValue * currency.rate).toLocaleString("en-US", {
+  const amount = usdValue * currency.rate;
+  const digits = Math.abs(amount).toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  const gap = LETTER_END.test(currency.symbol) ? "\u00a0" : "";
-  return `${currency.symbol}${gap}${amount}`;
+  // Judged after rounding, so a rounding error a hair below zero does not read "-0.00".
+  return withSymbol(currency.symbol, digits, Number(amount.toFixed(decimals)) < 0);
 }
 
 /**
@@ -96,22 +97,6 @@ export function formatDay(isoDate: string): string {
     month: "short",
     timeZone: "UTC",
   });
-}
-
-const compactUsd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-/**
- * Formats a USD amount for a chart axis or a bar label, where cents only add noise.
- * @param value - Amount in US dollars.
- * @returns In full below 10,000 ("$1,240"), compact from there ("$12.4K").
- */
-export function formatUsdShort(value: number): string {
-  return Math.abs(value) >= 10_000 ? compactUsd.format(value) : `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
 /**

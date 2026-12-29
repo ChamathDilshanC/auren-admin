@@ -7,7 +7,7 @@
  * in stock. If someone else changed the order meanwhile, the page reloads it.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/orders
  */
 
@@ -15,6 +15,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
 import { ConfirmDelete } from "@/components/admin/confirm-delete";
+import { useMoney } from "@/components/admin/money-provider";
 import { OrderStatusBadge, STATUS_ICONS } from "@/components/admin/order-status-badge";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -26,9 +27,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, describeError } from "@/lib/api/client";
 import type { Currency, OrderDetail, OrderStatus } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
-import { countLabel, formatDateTime, formatUsd } from "@/lib/format";
+import { countLabel, formatDateTime } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/notify";
-import { paymentLabel, shopperTotal, statusAction, statusLabel } from "@/lib/orders";
+import { amountsNote, paymentLabel, shopperTotal, statusAction, statusLabel } from "@/lib/orders";
 import { useResource } from "@/lib/use-resource";
 
 /** Longest history note; the API's limit. */
@@ -50,14 +51,16 @@ function Total({ label, children, strong = false }: { label: string; children: R
 }
 
 function OrderLines({ order, currencies }: { order: OrderDetail; currencies: readonly Currency[] }) {
-  const inShopperCurrency = shopperTotal(order, currencies);
+  const money = useMoney();
+  const amount = (usd: number) => money.formatOrder(usd, order);
+  const inShopperCurrency = shopperTotal(order, currencies, money.code);
   const costed = order.items.filter((item) => item.cost_usd !== null);
   const profit = costed.reduce((sum, item) => sum + item.quantity * item.unit_price_usd - (item.cost_usd ?? 0), 0);
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{countLabel(order.units, "unit")}</CardTitle>
-        <CardDescription>Prices are the ones the shopper paid. Cost follows first in, first out.</CardDescription>
+        <CardDescription>{amountsNote(order, money.code)} Cost follows first in, first out.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Table className="max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
@@ -84,31 +87,31 @@ function OrderLines({ order, currencies }: { order: OrderDetail; currencies: rea
                     </span>
                   )}
                   <span className="block text-xs text-muted-foreground">
-                    {item.colour_name} · {formatUsd(item.unit_price_usd)} each
+                    {item.colour_name} · {amount(item.unit_price_usd)} each
                     {item.product_id ? "" : " · product deleted"}
                   </span>
                 </TableCell>
                 <TableCell>{item.size}</TableCell>
                 <TableCell className="text-end">{item.quantity}</TableCell>
                 <TableCell className="hidden text-end text-muted-foreground sm:table-cell">
-                  {item.cost_usd === null ? "—" : formatUsd(item.cost_usd)}
+                  {item.cost_usd === null ? "—" : amount(item.cost_usd)}
                 </TableCell>
-                <TableCell className="text-end">{formatUsd(item.quantity * item.unit_price_usd)}</TableCell>
+                <TableCell className="text-end">{amount(item.quantity * item.unit_price_usd)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
         <dl className="flex flex-col gap-1.5 text-sm sm:ms-auto sm:w-72">
-          <Total label="Subtotal">{formatUsd(order.subtotal_usd)}</Total>
+          <Total label="Subtotal">{amount(order.subtotal_usd)}</Total>
           <Total label={order.fulfilment === "pickup" ? "Pickup" : "Delivery"}>
-            {order.delivery_usd === 0 ? "Free" : formatUsd(order.delivery_usd)}
+            {order.delivery_usd === 0 ? "Free" : amount(order.delivery_usd)}
           </Total>
           <Total label="Total" strong>
-            {formatUsd(order.total_usd)}
+            {amount(order.total_usd)}
           </Total>
           {inShopperCurrency ? <Total label={`Shown to the shopper (${order.currency_code})`}>{inShopperCurrency}</Total> : null}
           {costed.length > 0 && order.status !== "cancelled" ? (
-            <Total label={costed.length < order.items.length ? "Gross profit (known costs)" : "Gross profit"}>{formatUsd(profit)}</Total>
+            <Total label={costed.length < order.items.length ? "Gross profit (known costs)" : "Gross profit"}>{amount(profit)}</Total>
           ) : null}
         </dl>
       </CardContent>

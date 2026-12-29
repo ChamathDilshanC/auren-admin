@@ -6,7 +6,7 @@
  * the lot each size sells from next, and the latest movements.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/stock
  */
 
@@ -14,6 +14,7 @@ import { PackageMinus, PackagePlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { useMoney } from "@/components/admin/money-provider";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { SizeLevels } from "@/components/admin/size-levels";
 import { Stat } from "@/components/admin/stat";
@@ -26,7 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiError, describeError } from "@/lib/api/client";
 import type { ProductStockDetail, StockLot, StockMovement } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
-import { formatDate, formatDateTime, formatUsd } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { movementLabel, nextLots } from "@/lib/stock";
 import { useResource } from "@/lib/use-resource";
 
@@ -37,6 +38,7 @@ const breadcrumb = (
 );
 
 function LotQueue({ lots }: { lots: readonly StockLot[] }) {
+  const money = useMoney();
   const next = nextLots(lots);
   return (
     <Card className="min-w-0">
@@ -74,7 +76,7 @@ function LotQueue({ lots }: { lots: readonly StockLot[] }) {
                   <TableCell className="text-end">
                     {lot.quantity_remaining} <span className="text-muted-foreground">of {lot.quantity_received}</span>
                   </TableCell>
-                  <TableCell className="text-end">{formatUsd(lot.unit_cost_usd)}</TableCell>
+                  <TableCell className="text-end">{money.format(lot.unit_cost_usd)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -126,6 +128,7 @@ function Movements({ movements }: { movements: readonly StockMovement[] }) {
  */
 export function ProductStockView({ productId }: { productId: string }) {
   const api = useAdminApi();
+  const money = useMoney();
   const [dialog, setDialog] = useState<"receive" | "write-off" | null>(null);
   const loaded = useResource(`product-stock:${productId}`, async () => {
     // The threshold belongs to the overview, so the boxes here read the same as on the list.
@@ -195,7 +198,7 @@ export function ProductStockView({ productId }: { productId: string }) {
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat label="Units on hand" value={product.track_stock ? String(product.on_hand) : "—"} />
-          <Stat label="Value at cost" value={product.track_stock ? formatUsd(product.value_usd) : "—"} />
+          <Stat label="Value at cost" value={product.track_stock ? money.figure(product.value_usd) : "—"} />
           <Card size="sm" className="col-span-2">
             <CardHeader>
               <CardDescription>Units per size</CardDescription>

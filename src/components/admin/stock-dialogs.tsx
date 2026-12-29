@@ -7,12 +7,13 @@
  * starts fresh.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/stock
  */
 
 import { type FormEvent, type ReactNode, useState } from "react";
 
+import { useMoney } from "@/components/admin/money-provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -91,6 +92,7 @@ function StockDialog({
  */
 export function ReceiveStockDialog({ product, onClose, onSaved }: StockDialogProps) {
   const api = useAdminApi();
+  const money = useMoney();
   const [form, setForm] = useState<ReceiptForm>({ quantities: {}, unit_cost: "", received_at: "", note: "" });
   const [errors, setErrors] = useState<FieldErrors<keyof ReceiptForm>>({});
   const [pending, setPending] = useState(false);
@@ -169,7 +171,7 @@ export function ReceiveStockDialog({ product, onClose, onSaved }: StockDialogPro
             aria-invalid={Boolean(errors.unit_cost) || undefined}
             onChange={(event) => set({ unit_cost: event.target.value })}
           />
-          {errors.unit_cost ? <FieldError>{errors.unit_cost}</FieldError> : <FieldDescription>Used for profit and stock value.</FieldDescription>}
+          {errors.unit_cost ? <FieldError>{errors.unit_cost}</FieldError> : <FieldDescription>{money.hint(form.unit_cost) ?? "Used for profit and stock value."}</FieldDescription>}
         </Field>
         <Field>
           <FieldLabel htmlFor="receive-date">Arrived (optional)</FieldLabel>

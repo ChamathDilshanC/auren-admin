@@ -24,7 +24,8 @@ the API contract (`docs/API_SPEC.md`).
 | Currencies: symbol, rate against USD (USD fixed), decimals, sort order, active flag, live "$1,240 shows as" example | FR-035 | Implemented · Verified (browser) |
 | Currencies: "Default" badge, the default kept active, and the daily live rate (with its date) under each stored rate while live rates are on | FR-035 | Implemented · Verified (Vitest); browser check pending |
 | Settings: store name, free-shipping threshold, flat shipping fee, shipping note | FR-036 | Implemented · Verified (browser) |
-| Settings: default currency (active currencies only) and the live-exchange-rates switch | FR-036 | Implemented · Verified (Vitest); browser check pending |
+| Settings: default currency (active currencies only) and the live-exchange-rates switch | FR-036 | Implemented · Verified (Vitest; default currency also in the browser) |
+| Amounts in the store's default currency (LKR), with a picker to show them in another active currency, remembered in this browser | FR-038 | Implemented · Verified (browser, Vitest) |
 | Toasts for every save; suiss/ui confirmation dialogs for deletes; inline validation that mirrors the API rules | FR-037 | Implemented · Verified (browser, Vitest) |
 | Product category that decides the sizes on offer: letters, EU shoe sizes with UK, US and foot length on hover, or "One size" | FR-034 | Implemented · Verified (browser, Vitest) |
 | Orders: sales figures and charts for 7, 30 or 90 days; list with status filter, search and paging; order detail with cost, profit, history, next status and cancel | FR-040 | Implemented · Verified (browser, Vitest) |
@@ -184,7 +185,7 @@ flowchart LR
 | `src/proxy.ts`, `src/lib/supabase/` | Session refresh and route protection; browser Supabase client |
 | `src/lib/auth/routes.ts` | Pure redirect rules (`redirectFor`, `safeNextPath`, `accessFromClaims`) |
 | `src/lib/api/` | API types, client, error handling, `useAdminApi` hook |
-| `src/lib/*.ts` | Pure helpers: validation, sizes, orders, stock, drops, geometry, subject detection, ordering, formatting, stats, crop math; image checks and decoding; small hooks (`use-resource`, `use-debounced`, `use-now`) |
+| `src/lib/*.ts` | Pure helpers: validation, sizes, orders, stock, drops, geometry, subject detection, ordering, formatting, display currency (`money.ts`), stats, crop math; image checks and decoding; small hooks (`use-resource`, `use-debounced`, `use-now`, `use-stored-value`) |
 | `src/lib/security-headers.ts` | Response headers and CSP used by `next.config.ts` |
 | `src/components/admin/` | Admin screens and widgets (charts, orders, stock, drops, look canvas, product dialog, hotspot picker, crop preview, tables) |
 | `src/components/ui/` | Vendored suiss/ui components (treated as third-party; no file headers) |
@@ -321,10 +322,26 @@ headers on:
 
 Signed-in screens were not re-run in that build, because the local Supabase stack was off.
 
-The default-currency and live-rates controls added on 2026-12-28 are covered by unit tests
-(validation, the published-rates client call and formatting). They have not yet been checked
-in a browser, because signing in needs the local Supabase stack, which was off
-(**Open Question** until that run).
+The **display currency** was verified on 2026-12-29 in Chrome with `pnpm dev`, against the local
+Supabase stack: the dashboard, orders, an order, a look's products and settings opened in LKR;
+switching to EUR and USD changed the figures, charts and tables at once; the choice survived a
+reload; and saving another default currency in Settings moved the picker with it. There was no
+horizontal overflow at 360, 390 and 820 px.
+
+The live-rates switch is covered by unit tests (validation, the published-rates client call and
+formatting). It has not been checked in a browser with a live feed (**Open Question** until that
+run).
+
+### Currency of the amounts shown
+
+- Prices, costs and totals are stored and entered in USD. The admin **shows** them in the store's
+  default currency (LKR). **Show amounts in** (sidebar; top bar on phones) picks another active
+  currency and remembers it in this browser. Picking the default again follows the store's
+  setting. Fields that take USD say what the amount comes to.
+- The rate is the one the storefront uses now (live, or the stored one), and is shown under the
+  picker. An order keeps its own rate: in the currency the shopper paid in, it shows exactly what
+  they saw. Sales figures use today's rate, so they can differ slightly from the sum of the orders.
+- If the currencies cannot be loaded, amounts are shown in USD.
 
 ### Currencies and live rates
 

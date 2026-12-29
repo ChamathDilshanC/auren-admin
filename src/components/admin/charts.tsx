@@ -7,7 +7,7 @@
  * of the same numbers, so no value depends on colour or on hovering.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/charts
  */
 
@@ -15,6 +15,7 @@ import { ChartColumn, Table2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import { useMoney } from "@/components/admin/money-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -29,7 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SalesDay, StockActivityDay } from "@/lib/api/types";
-import { countLabel, formatDay, formatUsd, formatUsdShort } from "@/lib/format";
+import { countLabel, formatDay } from "@/lib/format";
 import { flowDays } from "@/lib/stock";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,9 @@ const RANKED_ROW_HEIGHT = 40;
 const RANKED_LABEL_WIDTH = 132;
 /** Two lines beside the bars; the axis wraps longer labels by itself. */
 const RANKED_LABEL_LENGTH = 36;
+/** Room for the amount after the longest bar: a wide digit at 12 px, and the gap before it. */
+const RANKED_AMOUNT_CHAR_WIDTH = 7;
+const RANKED_AMOUNT_GAP = 12;
 
 /**
  * The period filter. It scopes everything below it.
@@ -169,7 +173,7 @@ function TooltipRow({ color, value, label }: { color?: string; value: string; la
   );
 }
 
-const SALES_CONFIG = { revenue_usd: { label: "Revenue", color: "var(--chart-1)" } } satisfies ChartConfig;
+const SALES_CONFIG = { revenue: { label: "Revenue", color: "var(--chart-1)" } } satisfies ChartConfig;
 
 /**
  * Revenue per day.
@@ -177,31 +181,34 @@ const SALES_CONFIG = { revenue_usd: { label: "Revenue", color: "var(--chart-1)" 
  * @returns The chart card.
  */
 export function SalesChart({ days, stale }: { days: SalesDay[] | undefined; stale?: boolean }) {
+  const money = useMoney();
   const sold = days?.some((day) => day.orders > 0);
+  // Plotted converted, so the axis gets round numbers in the currency it shows.
+  const bars = days?.map((day) => ({ ...day, revenue: money.convert(day.revenue_usd) }));
   return (
     <ChartCard
       title="Revenue per day"
-      description="USD, delivery included, without cancelled orders."
+      description={`${money.code ?? "Amounts"}, delivery included, without cancelled orders.`}
       loading={!days}
       stale={stale}
       empty={days && !sold ? "No orders in this period yet. They appear here as soon as shoppers check out." : undefined}
       table={{
         columns: ["Day", "Orders", "Units", "Revenue"],
-        rows: (days ?? []).map((day) => [formatDay(day.date), String(day.orders), String(day.units), formatUsd(day.revenue_usd)]),
+        rows: (days ?? []).map((day) => [formatDay(day.date), String(day.orders), String(day.units), money.format(day.revenue_usd)]),
       }}
     >
       <ChartContainer config={SALES_CONFIG} className="aspect-auto h-56 w-full" aria-label="Column chart of revenue per day">
-        <BarChart data={days} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+        <BarChart data={bars} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="date" tickFormatter={formatDay} tickLine={false} axisLine={false} tickMargin={8} minTickGap={28} />
-          <YAxis tickFormatter={formatUsdShort} tickLine={false} axisLine={false} width="auto" tickCount={4} />
+          <YAxis tickFormatter={money.short} tickLine={false} axisLine={false} width="auto" tickCount={4} />
           <ChartTooltip
             content={
               <ChartTooltipContent
                 labelFormatter={(_, payload) => formatDay(String(payload[0]?.payload?.date))}
-                formatter={(value, _name, item) => (
+                formatter={(_value, _name, item) => (
                   <span className="grid gap-1">
-                    <TooltipRow value={formatUsd(Number(value))} label="revenue" />
+                    <TooltipRow value={money.format(item.payload.revenue_usd)} label="revenue" />
                     <TooltipRow value={String(item.payload.orders)} label={item.payload.orders === 1 ? "order" : "orders"} />
                     <TooltipRow value={String(item.payload.units)} label={item.payload.units === 1 ? "unit" : "units"} />
                   </span>
@@ -209,7 +216,7 @@ export function SalesChart({ days, stale }: { days: SalesDay[] | undefined; stal
               />
             }
           />
-          <Bar dataKey="revenue_usd" fill="var(--color-revenue_usd)" radius={[BAR_CORNER, BAR_CORNER, 0, 0]} maxBarSize={BAR_SIZE} />
+          <Bar dataKey="revenue" fill="var(--color-revenue)" radius={[BAR_CORNER, BAR_CORNER, 0, 0]} maxBarSize={BAR_SIZE} />
         </BarChart>
       </ChartContainer>
     </ChartCard>
@@ -304,7 +311,7 @@ function shorten(label: string): string {
 }
 
 /**
- * Horizontal bars, largest first, with their USD amount at the end.
+ * Horizontal bars, largest first, with their amount at the end.
  * @param props - `title`, `description`, `items` (undefined while loading; already ranked),
  *   `amountLabel` (what the amount is, for example "Revenue"), `empty` (text without items) and
  *   `stale` (another period is loading).
@@ -325,6 +332,9 @@ export function RankedChart({
   empty: string;
   stale?: boolean;
 }) {
+  const money = useMoney();
+  const amountLabelOf = (usd: unknown) => money.short(money.convert(Number(usd)));
+  const longest = Math.max(0, ...(items ?? []).map((item) => amountLabelOf(item.usd).length));
   return (
     <ChartCard
       title={title}
@@ -334,7 +344,7 @@ export function RankedChart({
       empty={items?.length === 0 ? empty : undefined}
       table={{
         columns: ["Product", "Units", amountLabel],
-        rows: (items ?? []).map((item) => [item.label, String(item.units), formatUsd(item.usd)]),
+        rows: (items ?? []).map((item) => [item.label, String(item.units), money.format(item.usd)]),
       }}
     >
       <ChartContainer
@@ -344,7 +354,7 @@ export function RankedChart({
         aria-label={`Bar chart: ${title}`}
       >
         {/* The right margin leaves room for the amount after the longest bar. */}
-        <BarChart data={items} layout="vertical" margin={{ top: 0, right: 56, bottom: 0, left: 0 }}>
+        <BarChart data={items} layout="vertical" margin={{ top: 0, right: longest * RANKED_AMOUNT_CHAR_WIDTH + RANKED_AMOUNT_GAP, bottom: 0, left: 0 }}>
           <XAxis type="number" hide />
           <YAxis type="category" dataKey="label" width={RANKED_LABEL_WIDTH} tickFormatter={shorten} tickLine={false} axisLine={false} interval={0} />
           <ChartTooltip
@@ -354,7 +364,7 @@ export function RankedChart({
                 formatter={(value, _name, item) => (
                   <span className="grid gap-1">
                     <span className="font-semibold">{item.payload.label}</span>
-                    <TooltipRow value={formatUsd(Number(value))} label={amountLabel.toLowerCase()} />
+                    <TooltipRow value={money.format(Number(value))} label={amountLabel.toLowerCase()} />
                     <TooltipRow value={countLabel(item.payload.units, "unit")} label="" />
                   </span>
                 )}
@@ -366,7 +376,7 @@ export function RankedChart({
               dataKey="usd"
               position="right"
               className="fill-foreground"
-              formatter={(value) => formatUsdShort(Number(value))}
+              formatter={amountLabelOf}
             />
           </Bar>
         </BarChart>

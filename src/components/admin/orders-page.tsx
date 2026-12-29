@@ -6,7 +6,7 @@
  * with a status filter, a search over number, customer, email and phone, and paging.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/orders
  */
 
@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { type Range, RangePicker, RankedChart, SalesChart } from "@/components/admin/charts";
+import { useMoney } from "@/components/admin/money-provider";
 import { OrderStatusBadge } from "@/components/admin/order-status-badge";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { Stat } from "@/components/admin/stat";
@@ -27,7 +28,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { describeError } from "@/lib/api/client";
 import type { OrderStatus, SalesStats } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
-import { countLabel, formatDateTime, formatUsd } from "@/lib/format";
+import { countLabel, formatDateTime } from "@/lib/format";
+import type { Money } from "@/lib/money";
 import { ORDER_STATUSES, paymentLabel, statusLabel } from "@/lib/orders";
 import { useDebounced } from "@/lib/use-debounced";
 import { useResource } from "@/lib/use-resource";
@@ -35,13 +37,14 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
-function profitHint(stats: SalesStats): string {
+function profitHint(stats: SalesStats, money: Money): string {
   if (stats.costed_revenue_usd === 0) return "Receive stock with its cost to see profit";
-  return `On ${formatUsd(stats.costed_revenue_usd)} of sales with a known cost`;
+  return `On ${money.figure(stats.costed_revenue_usd)} of sales with a known cost`;
 }
 
 function SalesSection() {
   const api = useAdminApi();
+  const money = useMoney();
   const [days, setDays] = useState<Range>(30);
   const sales = useResource(`sales:${days}`, () => api.salesStats(days));
   const stats = sales.latest;
@@ -52,10 +55,10 @@ function SalesSection() {
     <section aria-label="Sales" className="flex flex-col gap-4">
       <RangePicker value={days} onChange={setDays} />
       <div className={cn("grid grid-cols-2 gap-4 transition-opacity lg:grid-cols-4", stale && "opacity-50")}>
-        <Stat label="Revenue" value={stats && formatUsd(stats.revenue_usd)} hint="Without cancelled orders" />
+        <Stat label="Revenue" value={stats && money.figure(stats.revenue_usd)} hint="Without cancelled orders" />
         <Stat label="Orders" value={stats && String(stats.orders)} hint={stats && countLabel(stats.units, "unit") + " sold"} />
-        <Stat label="Average order" value={stats && formatUsd(stats.average_order_usd)} />
-        <Stat label="Gross profit" value={stats && formatUsd(stats.gross_profit_usd)} hint={stats && profitHint(stats)} />
+        <Stat label="Average order" value={stats && money.figure(stats.average_order_usd)} />
+        <Stat label="Gross profit" value={stats && money.figure(stats.gross_profit_usd)} hint={stats && profitHint(stats, money)} />
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SalesChart days={stats?.days} stale={stale} />
@@ -78,6 +81,7 @@ function SalesSection() {
 
 function OrderList() {
   const api = useAdminApi();
+  const money = useMoney();
   const [status, setStatus] = useState<OrderStatus | "">("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -179,7 +183,7 @@ function OrderList() {
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">{paymentLabel(order.payment_method)}</TableCell>
                   <TableCell className="hidden text-end lg:table-cell">{order.units}</TableCell>
-                  <TableCell className="text-end">{formatUsd(order.total_usd)}</TableCell>
+                  <TableCell className="text-end">{money.formatOrder(order.total_usd, order)}</TableCell>
                   <TableCell>
                     <OrderStatusBadge status={order.status} fulfilment={order.fulfilment} />
                   </TableCell>

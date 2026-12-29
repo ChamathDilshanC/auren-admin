@@ -6,7 +6,7 @@
  * out, units in and out per day, and every product's sizes with a button to receive a delivery.
  * @author ChamathDilshanC
  * @created 2026-12-28
- * @lastModified 2026-12-28
+ * @lastModified 2026-12-29
  * @module admin/stock
  */
 
@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { FlowChart, type Range, RangePicker, RankedChart } from "@/components/admin/charts";
+import { useMoney } from "@/components/admin/money-provider";
 import { LoadError, PageHeader } from "@/components/admin/page-header";
 import { SizeLevels } from "@/components/admin/size-levels";
 import { Stat } from "@/components/admin/stat";
@@ -29,7 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { describeError } from "@/lib/api/client";
 import type { ProductStock, StockOverview } from "@/lib/api/types";
 import { useAdminApi } from "@/lib/api/use-admin-api";
-import { countLabel, formatUsd } from "@/lib/format";
+import { countLabel } from "@/lib/format";
 import { filterStock, type StockFilter, stockTotals } from "@/lib/stock";
 import { useResource } from "@/lib/use-resource";
 
@@ -51,6 +52,7 @@ function byValue(products: readonly ProductStock[]) {
 }
 
 function ProductTable({ overview, onReceive }: { overview: StockOverview; onReceive: (product: ProductStock) => void }) {
+  const money = useMoney();
   const [filter, setFilter] = useState<StockFilter>("all");
   const [search, setSearch] = useState("");
   const products = filterStock(overview, filter, search);
@@ -129,7 +131,7 @@ function ProductTable({ overview, onReceive }: { overview: StockOverview; onRece
                   </TableCell>
                   <TableCell className="hidden whitespace-normal md:table-cell">{levels}</TableCell>
                   <TableCell className="text-end">{product.track_stock ? product.on_hand : "—"}</TableCell>
-                  <TableCell className="hidden text-end lg:table-cell">{product.track_stock ? formatUsd(product.value_usd) : "—"}</TableCell>
+                  <TableCell className="hidden text-end lg:table-cell">{product.track_stock ? money.format(product.value_usd) : "—"}</TableCell>
                   <TableCell className="text-end">
                     <Button
                       variant="outline"
@@ -157,6 +159,7 @@ function ProductTable({ overview, onReceive }: { overview: StockOverview; onRece
  */
 export function StockPage() {
   const api = useAdminApi();
+  const money = useMoney();
   const [days, setDays] = useState<Range>(30);
   const [receiving, setReceiving] = useState<ProductStock | null>(null);
   const stock = useResource("stock", () => api.stock());
@@ -182,7 +185,7 @@ export function StockPage() {
           <section aria-label="Stock figures" className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Stat label="Units on hand" value={totals && totals.units.toLocaleString("en-US")} />
-              <Stat label="Stock value" value={totals && formatUsd(totals.valueUsd)} hint="What the units on hand cost" />
+              <Stat label="Stock value" value={totals && money.figure(totals.valueUsd)} hint="What the units on hand cost" />
               <Stat
                 label="Low sizes"
                 value={totals && String(totals.lowSizes)}
