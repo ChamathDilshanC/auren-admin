@@ -1,5 +1,7 @@
 # auren-admin
 
+[![Latest release](https://img.shields.io/github/v/release/ChamathDilshanC/auren-admin?label=release&color=0d0d0d)](https://github.com/ChamathDilshanC/auren-admin/releases/latest)
+
 The AUREN **admin panel**. It controls every look, garment, hotspot, price, currency and
 store setting that the lookbook storefront shows, and it runs the shop behind it: orders,
 stock and timed drops. Admins sign in with Supabase Auth. Every change goes through the AUREN
