@@ -59,6 +59,9 @@ Rules:
 - Every save shows a toast (`notifySuccess` / `notifyError`). Every delete goes through
   `ConfirmDelete` (suiss/ui alert dialog), and so does cancelling an order. Never use
   `window.confirm`.
+- A page you leave stays mounted while hidden (Cache Components), and its state with it. A
+  dialog must start clean each time: mount it per target, or reset it on every way out,
+  including a successful save.
 - Add suiss/ui components with `pnpm dlx shadcn@latest add @esuiss/<name>` (registry in
   `components.json`); they use Base UI's `render` prop, not `asChild`.
 
